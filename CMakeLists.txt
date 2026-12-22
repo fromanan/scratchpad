@@ -32,6 +32,7 @@ add_executable(legacy-notepad WIN32
     src/modules/theme.cpp
     src/modules/editor.cpp
     src/modules/file.cpp
+    src/modules/recovery.cpp
     src/modules/ui.cpp
     src/modules/background.cpp
     src/modules/dialog.cpp
@@ -49,6 +50,8 @@ target_link_libraries(legacy-notepad PRIVATE
     shlwapi
     comdlg32
     shell32
+    ole32
+    uuid
     gdiplus
     msimg32
     user32

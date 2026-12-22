@@ -101,6 +101,12 @@ CMakeLists.txt
 | `src/modules/commands.*`           | Menu command handlers                           |
 | `src/notepad.rc`, `src/resource.h` | Menus, accelerators, icons                      |
 
+## Draft recovery
+
+Scratchpad writes verified recovery snapshots to `%LOCALAPPDATA%\Scratchpad\Recovery` on a background worker. While you type, it takes a new snapshot about once a second when the worker is free. Closing a window or signing out flushes the latest edits. After a crash, any edits since the last completed snapshot can be lost.
+
+Opening Scratchpad without a file restores unsaved drafts in separate windows. Scratchpad also registers for Windows application restart. To recover a discarded draft, choose **File → Recover Draft**. Recovered documents preserve the source filename, encoding, and line endings. The first Save opens Save As. A successful Save removes that document’s recovery snapshot. Discarded drafts stay available in the recovery folder.
+
 ## License
 
 MIT License - see [LICENSE](LICENSE).

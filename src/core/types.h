@@ -106,6 +106,7 @@ struct AppState
 {
     std::wstring filePath;
     bool modified = false;
+    bool recovered = false;
     Encoding encoding = Encoding::UTF8;
     LineEnding lineEnding = LineEnding::CRLF;
     std::wstring findText;

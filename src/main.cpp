@@ -30,6 +30,7 @@
 #include "modules/theme.h"
 #include "modules/editor.h"
 #include "modules/file.h"
+#include "modules/recovery.h"
 #include "modules/ui.h"
 #include "modules/background.h"
 #include "modules/dialog.h"
@@ -260,6 +261,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         WORD cmd = LOWORD(wParam);
         if (cmd == IDC_EDITOR && HIWORD(wParam) == EN_CHANGE)
         {
+            RecoveryChanged();
             if (!g_state.modified)
             {
                 g_state.modified = true;
@@ -299,9 +301,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         case IDM_FILE_PAGESETUP:
             FilePageSetup();
             break;
+        case IDM_FILE_RECOVER:
+            ShowRecovery();
+            break;
         case IDM_FILE_EXIT:
-            if (ConfirmDiscard())
-                DestroyWindow(hwnd);
+            SendMessageW(hwnd, WM_CLOSE, 0, 0);
             break;
         case IDM_EDIT_UNDO:
             EditUndo();
@@ -464,16 +468,32 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         }
         return 0;
     }
+    case WM_TIMER:
+        if (wParam == RecoveryTimer)
+        {
+            RecoveryTick();
+            return 0;
+        }
+        break;
+    case WM_QUERYENDSESSION:
+        return FlushRecovery();
+    case WM_ENDSESSION:
+        if (wParam)
+            FlushRecovery();
+        return 0;
     case WM_CLOSE:
         if (g_state.closing)
             return 0;
         g_state.closing = true;
-        if (ConfirmDiscard())
+        if (FlushRecovery() ||
+            MessageBoxW(hwnd, L"The draft could not be saved for recovery. Close anyway?",
+                        L"Scratchpad", MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) == IDYES)
             DestroyWindow(hwnd);
         else
             g_state.closing = false;
         return 0;
     case WM_DESTROY:
+        KillTimer(hwnd, RecoveryTimer);
         {
             WINDOWPLACEMENT wp = {};
             wp.length = sizeof(WINDOWPLACEMENT);
@@ -569,12 +589,25 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdSh
                                  WS_OVERLAPPEDWINDOW | WS_MAXIMIZEBOX, g_state.windowX, g_state.windowY, g_state.windowWidth, g_state.windowHeight,
                                  nullptr, nullptr, hInstance, nullptr);
     g_hAccel = LoadAcceleratorsW(hInstance, MAKEINTRESOURCEW(IDR_ACCEL));
+    if (!g_hwndMain)
+    {
+        Gdiplus::GdiplusShutdown(g_gdiplusToken);
+        return 1;
+    }
+
+    const std::wstring argument = lpCmdLine ? lpCmdLine : L"";
+    if (!StartRecovery(argument))
+    {
+        DestroyWindow(g_hwndMain);
+        Gdiplus::GdiplusShutdown(g_gdiplusToken);
+        return 0;
+    }
     ShowWindow(g_hwndMain, nCmdShow);
     UpdateWindow(g_hwndMain);
 
-    if (lpCmdLine && lpCmdLine[0])
+    if (!argument.empty() && argument != L"--restore-session" && argument.compare(0, 10, L"--recover=") != 0)
     {
-        std::wstring path = lpCmdLine;
+        std::wstring path = argument;
         if (path.front() == L'"' && path.back() == L'"')
             path = path.substr(1, path.size() - 2);
         LoadFile(path);

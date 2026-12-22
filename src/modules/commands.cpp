@@ -17,6 +17,7 @@
 #include "core/globals.h"
 #include "editor.h"
 #include "file.h"
+#include "recovery.h"
 #include "ui.h"
 #include "settings.h"
 #include "resource.h"
@@ -50,12 +51,7 @@ bool ConfirmDiscard()
 {
     if (!g_state.modified)
         return true;
-    if (g_state.filePath.empty())
-    {
-        std::wstring text = GetEditorText();
-        if (text.empty())
-            return true;
-    }
+
     const auto &lang = GetLangStrings();
     std::wstring filename = g_state.filePath.empty() ? lang.untitled : PathFindFileNameW(g_state.filePath.c_str());
     std::wstring msg;
@@ -65,19 +61,17 @@ bool ConfirmDiscard()
     msg += L"?";
     int result = MessageBoxW(g_hwndMain, msg.c_str(), lang.appName.c_str(), MB_YESNOCANCEL | MB_ICONWARNING);
     if (result == IDYES)
-    {
-        FileSave();
-        return true;
-    }
+        return FileSave();
     return result == IDNO;
 }
 
 void FileNew()
 {
-    if (!ConfirmDiscard())
+    if (!ConfirmDiscard() || !DiscardRecovery())
         return;
     SetEditorText(L"");
     g_state.filePath.clear();
+    g_state.recovered = false;
     g_state.modified = false;
     g_state.encoding = Encoding::UTF8;
     g_state.lineEnding = LineEnding::CRLF;
@@ -101,17 +95,18 @@ void FileOpen()
         LoadFile(path);
 }
 
-void FileSave()
+bool FileSave()
 {
-    if (g_state.filePath.empty())
-        FileSaveAs();
-    else
-        SaveToPath(g_state.filePath);
+    if (g_state.filePath.empty() || g_state.recovered)
+        return FileSaveAs();
+    return SaveToPath(g_state.filePath);
 }
 
-void FileSaveAs()
+bool FileSaveAs()
 {
     wchar_t path[MAX_PATH] = {0};
+    if (g_state.recovered && g_state.filePath.size() < ARRAYSIZE(path))
+        lstrcpyW(path, g_state.filePath.c_str());
     OPENFILENAMEW ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwndMain;
@@ -120,8 +115,7 @@ void FileSaveAs()
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrDefExt = L"txt";
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_ENABLESIZING;
-    if (GetSaveFileNameW(&ofn))
-        SaveToPath(path);
+    return GetSaveFileNameW(&ofn) && SaveToPath(path);
 }
 
 void FilePrint()

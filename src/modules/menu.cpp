@@ -26,7 +26,7 @@ void UpdateMenuStrings()
         ModifyMenuW(hFileMenu, 3, MF_BYPOSITION | MF_STRING, IDM_FILE_SAVEAS, lang.menuSaveAs.c_str());
         ModifyMenuW(hFileMenu, 5, MF_BYPOSITION | MF_STRING, IDM_FILE_PRINT, lang.menuPrint.c_str());
         ModifyMenuW(hFileMenu, 6, MF_BYPOSITION | MF_STRING, IDM_FILE_PAGESETUP, lang.menuPageSetup.c_str());
-        ModifyMenuW(hFileMenu, 8, MF_BYPOSITION | MF_STRING, IDM_FILE_EXIT, lang.menuExit.c_str());
+        ModifyMenuW(hFileMenu, IDM_FILE_EXIT, MF_BYCOMMAND | MF_STRING, IDM_FILE_EXIT, lang.menuExit.c_str());
     }
 
     HMENU hEditMenu = GetSubMenu(hMenu, 1);

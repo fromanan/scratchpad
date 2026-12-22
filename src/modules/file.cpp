@@ -14,6 +14,7 @@
 */
 
 #include "file.h"
+#include "recovery.h"
 #include "core/globals.h"
 #include "lang/lang.h"
 #include "editor.h"
@@ -180,9 +181,10 @@ std::vector<BYTE> EncodeText(const std::wstring &text, Encoding enc, LineEnding 
         if (len > 1)
         {
             size_t offset = result.size();
-            result.resize(offset + len - 1);
+            result.resize(offset + len);
             WideCharToMultiByte(CP_UTF8, 0, converted.c_str(), -1,
                                 reinterpret_cast<char *>(result.data() + offset), len, nullptr, nullptr);
+            result.pop_back();
         }
         break;
     }
@@ -209,9 +211,10 @@ std::vector<BYTE> EncodeText(const std::wstring &text, Encoding enc, LineEnding 
         int len = WideCharToMultiByte(CP_ACP, 0, converted.c_str(), -1, nullptr, 0, nullptr, nullptr);
         if (len > 1)
         {
-            result.resize(len - 1);
+            result.resize(len);
             WideCharToMultiByte(CP_ACP, 0, converted.c_str(), -1,
                                 reinterpret_cast<char *>(result.data()), len, nullptr, nullptr);
+            result.pop_back();
         }
         break;
     }
@@ -229,42 +232,68 @@ void LoadFile(const std::wstring &path)
         MessageBoxW(g_hwndMain, lang.msgCannotOpenFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
         return;
     }
-    DWORD size = GetFileSize(hFile, nullptr);
-    std::vector<BYTE> data(size);
+    LARGE_INTEGER size{};
+    if (!GetFileSizeEx(hFile, &size) || size.QuadPart > INT_MAX)
+    {
+        CloseHandle(hFile);
+        MessageBoxW(g_hwndMain, lang.msgCannotOpenFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
+        return;
+    }
+    std::vector<BYTE> data(static_cast<size_t>(size.QuadPart));
     DWORD read = 0;
-    ReadFile(hFile, data.data(), size, &read, nullptr);
+    const bool loaded = data.empty() ||
+                        (ReadFile(hFile, data.data(), static_cast<DWORD>(data.size()), &read, nullptr) &&
+                         read == data.size());
     CloseHandle(hFile);
+    if (!loaded)
+    {
+        MessageBoxW(g_hwndMain, lang.msgCannotOpenFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
+        return;
+    }
     auto [enc, le] = DetectEncoding(data);
     std::wstring text = DecodeText(data, enc);
+    if (!DiscardRecovery())
+        return;
     SetEditorText(text);
     g_state.filePath = path;
+    g_state.recovered = false;
     g_state.encoding = enc;
     g_state.lineEnding = le;
     g_state.modified = false;
     UpdateTitle();
     UpdateStatus();
-    AddRecentFile(path);
+    AddRecentFile(g_state.filePath);
 }
 
-void SaveToPath(const std::wstring &path)
+bool SaveToPath(const std::wstring &path)
 {
     const auto &lang = GetLangStrings();
     std::wstring text = GetEditorText();
     std::vector<BYTE> data = EncodeText(text, g_state.encoding, g_state.lineEnding);
-    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
-                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hFile == INVALID_HANDLE_VALUE)
+    HANDLE hFile = INVALID_HANDLE_VALUE;
+    if (data.size() <= MAXDWORD)
+        hFile = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    bool saved = false;
+    if (hFile != INVALID_HANDLE_VALUE)
+    {
+        DWORD written = 0;
+        saved = (data.empty() ||
+                 (WriteFile(hFile, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
+                  written == data.size())) && FlushFileBuffers(hFile);
+        CloseHandle(hFile);
+    }
+    if (!saved)
     {
         MessageBoxW(g_hwndMain, lang.msgCannotSaveFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
-        return;
+        return false;
     }
-    DWORD written = 0;
-    WriteFile(hFile, data.data(), static_cast<DWORD>(data.size()), &written, nullptr);
-    CloseHandle(hFile);
     g_state.filePath = path;
+    g_state.recovered = false;
     g_state.modified = false;
+    RetireRecovery();
     UpdateTitle();
     AddRecentFile(path);
+    return true;
 }
 
 void AddRecentFile(const std::wstring &path)
