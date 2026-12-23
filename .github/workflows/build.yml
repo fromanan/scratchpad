@@ -64,8 +64,8 @@ jobs:
             Write-Error "signtool not found on runner"
             exit 1
           }
-          $targets = @("build-${{ matrix.arch }}/Release/legacy-notepad.exe")
-          $targets += (Get-ChildItem "build-${{ matrix.arch }}/legacy-notepad-*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          $targets = @("build-${{ matrix.arch }}/Release/scratchpad.exe")
+          $targets += (Get-ChildItem "build-${{ matrix.arch }}/scratchpad-*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
           foreach ($target in $targets) {
             & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f codesign.pfx /p "$env:WINDOWS_SIGNING_PASSWORD" "$target"
           }
@@ -74,8 +74,8 @@ jobs:
       - name: Generate SHA256 checksums
         shell: powershell
         run: |
-          $targets = @("build-${{ matrix.arch }}/Release/legacy-notepad.exe")
-          $targets += (Get-ChildItem "build-${{ matrix.arch }}/legacy-notepad-*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          $targets = @("build-${{ matrix.arch }}/Release/scratchpad.exe")
+          $targets += (Get-ChildItem "build-${{ matrix.arch }}/scratchpad-*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
           $checksumFile = "build-${{ matrix.arch }}/SHA256SUMS.txt"
           if (Test-Path $checksumFile) { Remove-Item $checksumFile -Force }
           foreach ($target in $targets) {
@@ -88,10 +88,10 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: legacy-notepad-${{ matrix.arch }}
+          name: scratchpad-${{ matrix.arch }}
           path: |
-            build-${{ matrix.arch }}/Release/legacy-notepad.exe
-            build-${{ matrix.arch }}/legacy-notepad-*.exe
+            build-${{ matrix.arch }}/Release/scratchpad.exe
+            build-${{ matrix.arch }}/scratchpad-*.exe
             build-${{ matrix.arch }}/SHA256SUMS.txt
 
   # MinGW-w64 (GCC) build, warnings as errors. Not part of the release; it
@@ -144,14 +144,14 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            artifacts/legacy-notepad-x64/legacy-notepad.exe
-            artifacts/legacy-notepad-x64/legacy-notepad-*.exe
-            artifacts/legacy-notepad-x64/SHA256SUMS.txt
-            artifacts/legacy-notepad-Win32/legacy-notepad.exe
-            artifacts/legacy-notepad-Win32/legacy-notepad-*.exe
-            artifacts/legacy-notepad-Win32/SHA256SUMS.txt
-            artifacts/legacy-notepad-ARM64/legacy-notepad.exe
-            artifacts/legacy-notepad-ARM64/legacy-notepad-*.exe
-            artifacts/legacy-notepad-ARM64/SHA256SUMS.txt
+            artifacts/scratchpad-x64/scratchpad.exe
+            artifacts/scratchpad-x64/scratchpad-*.exe
+            artifacts/scratchpad-x64/SHA256SUMS.txt
+            artifacts/scratchpad-Win32/scratchpad.exe
+            artifacts/scratchpad-Win32/scratchpad-*.exe
+            artifacts/scratchpad-Win32/SHA256SUMS.txt
+            artifacts/scratchpad-ARM64/scratchpad.exe
+            artifacts/scratchpad-ARM64/scratchpad-*.exe
+            artifacts/scratchpad-ARM64/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
