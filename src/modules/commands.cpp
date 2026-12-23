@@ -123,6 +123,79 @@ bool FileSaveAs()
     return GetSaveFileNameW(&ofn) && SaveToPath(path.data());
 }
 
+// Printed text is measured and drawn without tab handling, so tabs become spaces up to the next
+// stop, every PRINT_TAB_WIDTH characters.
+static const size_t PRINT_TAB_WIDTH = 8;
+
+static std::wstring ExpandTabsForPrint(const std::wstring &line)
+{
+    if (line.find(L'\t') == std::wstring::npos)
+        return line;
+    std::wstring result;
+    result.reserve(line.size() + PRINT_TAB_WIDTH);
+    for (wchar_t c : line)
+    {
+        if (c == L'\t')
+            result.append(PRINT_TAB_WIDTH - result.size() % PRINT_TAB_WIDTH, L' ');
+        else
+            result += c;
+    }
+    return result;
+}
+
+// Splits one line of text into printed lines no wider than maxWidth, breaking at the last space
+// that fits, or inside a word that is wider than a whole line.
+static void WrapLineForPrint(HDC hDC, const std::wstring &line, int maxWidth, std::vector<std::wstring> &out)
+{
+    // More characters than fit on any printed line; keeps measuring a very long line linear.
+    const size_t measureLimit = 4096;
+    if (line.empty())
+    {
+        out.push_back(line);
+        return;
+    }
+    size_t pos = 0;
+    while (pos < line.size())
+    {
+        const size_t remaining = line.size() - pos;
+        const int measured = static_cast<int>((std::min)(remaining, measureLimit));
+        int fit = 0;
+        SIZE extent = {};
+        if (!GetTextExtentExPointW(hDC, line.c_str() + pos, measured, maxWidth, &fit, nullptr, &extent))
+            fit = measured;
+        if (static_cast<size_t>(fit) >= remaining)
+        {
+            out.push_back(line.substr(pos));
+            return;
+        }
+        // The character just past the ones that fit may itself be the space to break at.
+        size_t end = pos + static_cast<size_t>(fit);
+        size_t breakAt = end;
+        while (breakAt > pos && line[breakAt] != L' ')
+            --breakAt;
+        if (breakAt > pos)
+            end = breakAt;
+        else
+        {
+            end = pos + static_cast<size_t>((std::max)(fit, 1));
+            if (IS_HIGH_SURROGATE(line[end - 1]))
+            {
+                if (end - pos > 1)
+                    --end;
+                else if (end < line.size())
+                    ++end;
+            }
+        }
+        size_t pieceEnd = end;
+        while (pieceEnd > pos && line[pieceEnd - 1] == L' ')
+            --pieceEnd;
+        out.push_back(line.substr(pos, pieceEnd - pos));
+        pos = end;
+        while (pos < line.size() && line[pos] == L' ')
+            ++pos;
+    }
+}
+
 void FilePrint()
 {
     std::wstring text = GetEditorText();
@@ -132,61 +205,112 @@ void FilePrint()
     pd.Flags = PD_RETURNDC | PD_NOPAGENUMS | PD_NOSELECTION;
     if (!PrintDlgW(&pd))
         return;
+    if (pd.hDevMode)
+        GlobalFree(pd.hDevMode);
+    if (pd.hDevNames)
+        GlobalFree(pd.hDevNames);
     HDC hDC = pd.hDC;
+    if (!hDC)
+        return;
     DOCINFOW di = {};
     di.cbSize = sizeof(di);
     const auto &lang = GetLangStrings();
     std::wstring docName = g_state.filePath.empty() ? lang.untitled : PathFindFileNameW(g_state.filePath.c_str());
     di.lpszDocName = docName.c_str();
-    if (StartDocW(hDC, &di) > 0)
+
+    // Page Setup margins are in hundredths of a millimetre from the edges of the paper, while
+    // device coordinates start at the printable area. Without margins (Page Setup never used),
+    // print with 20 mm at the sides and 25 mm at the top and bottom.
+    RECT margins = g_pageSetup.rtMargin;
+    if (margins.left == 0 && margins.top == 0 && margins.right == 0 && margins.bottom == 0)
+        margins = {2000, 2500, 2000, 2500};
+    const int dpiX = GetDeviceCaps(hDC, LOGPIXELSX);
+    const int dpiY = GetDeviceCaps(hDC, LOGPIXELSY);
+    const int printableWidth = GetDeviceCaps(hDC, HORZRES);
+    const int printableHeight = GetDeviceCaps(hDC, VERTRES);
+    const int offsetX = GetDeviceCaps(hDC, PHYSICALOFFSETX);
+    const int offsetY = GetDeviceCaps(hDC, PHYSICALOFFSETY);
+    const int paperWidth = GetDeviceCaps(hDC, PHYSICALWIDTH);
+    const int paperHeight = GetDeviceCaps(hDC, PHYSICALHEIGHT);
+    RECT area;
+    area.left = (std::max)(0, MulDiv(margins.left, dpiX, 2540) - offsetX);
+    area.top = (std::max)(0, MulDiv(margins.top, dpiY, 2540) - offsetY);
+    area.right = (std::min)(printableWidth, paperWidth - MulDiv(margins.right, dpiX, 2540) - offsetX);
+    area.bottom = (std::min)(printableHeight, paperHeight - MulDiv(margins.bottom, dpiY, 2540) - offsetY);
+    if (area.right <= area.left || area.bottom <= area.top)
+        area = {0, 0, printableWidth, printableHeight};
+
+    // The editor's font at its own size; the zoom level only affects the screen.
+    HFONT hPrintFont = CreateFontW(-MulDiv(g_state.fontSize, dpiY, 72), 0, 0, 0, g_state.fontWeight,
+                                   g_state.fontItalic, g_state.fontUnderline, FALSE, DEFAULT_CHARSET,
+                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, PROOF_QUALITY,
+                                   DEFAULT_PITCH | FF_DONTCARE, g_state.fontName.c_str());
+    HGDIOBJ hOldFont = hPrintFont ? SelectObject(hDC, hPrintFont) : nullptr;
+    TEXTMETRICW tm = {};
+    GetTextMetricsW(hDC, &tm);
+    const int lineHeight = (std::max)(1, static_cast<int>(tm.tmHeight + tm.tmExternalLeading));
+    const int linesPerPage = (std::max)(1, static_cast<int>((area.bottom - area.top) / lineHeight));
+    const int printWidth = area.right - area.left;
+
+    std::vector<std::wstring> printed;
+    std::wstring line;
+    for (size_t i = 0; i <= text.size(); ++i)
     {
-        int pageWidth = GetDeviceCaps(hDC, HORZRES);
-        int pageHeight = GetDeviceCaps(hDC, VERTRES);
-        int marginX = pageWidth / 10, marginY = pageHeight / 10;
-        int printWidth = pageWidth - 2 * marginX;
-        int printHeight = pageHeight - 2 * marginY;
-        HFONT hPrintFont = CreateFontW(-MulDiv(10, GetDeviceCaps(hDC, LOGPIXELSY), 72),
-                                       0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, PROOF_QUALITY,
-                                       FIXED_PITCH | FF_MODERN, g_state.fontName.c_str());
-        HFONT hOldFont = reinterpret_cast<HFONT>(SelectObject(hDC, hPrintFont));
-        TEXTMETRICW tm;
-        GetTextMetricsW(hDC, &tm);
-        int lineHeight = tm.tmHeight + tm.tmExternalLeading;
-        int linesPerPage = printHeight / lineHeight;
-        std::vector<std::wstring> lines;
-        std::wstring line;
-        for (size_t i = 0; i <= text.size(); ++i)
+        if (i == text.size() || text[i] == L'\n' || text[i] == L'\r')
         {
-            if (i == text.size() || text[i] == L'\n' || text[i] == L'\r')
-            {
-                lines.push_back(line);
-                line.clear();
-                if (i < text.size() && text[i] == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n')
-                    ++i;
-            }
-            else
-                line += text[i];
+            WrapLineForPrint(hDC, ExpandTabsForPrint(line), printWidth, printed);
+            line.clear();
+            if (i < text.size() && text[i] == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n')
+                ++i;
         }
-        int totalLines = static_cast<int>(lines.size());
-        int lineIndex = 0;
-        while (lineIndex < totalLines)
+        else
+            line += text[i];
+    }
+
+    const bool started = StartDocW(hDC, &di) > 0;
+    // Cancelling the file name prompt of a print-to-file printer is not an error.
+    const bool cancelled = !started && GetLastError() == ERROR_CANCELLED;
+    bool ok = started;
+    if (started)
+    {
+        size_t index = 0;
+        do
         {
-            StartPage(hDC);
-            int y = marginY;
-            for (int i = 0; i < linesPerPage && lineIndex < totalLines; ++i, ++lineIndex)
+            if (StartPage(hDC) <= 0)
             {
-                RECT rc = {marginX, y, marginX + printWidth, y + lineHeight};
-                DrawTextW(hDC, lines[lineIndex].c_str(), -1, &rc, DT_LEFT | DT_NOPREFIX | DT_SINGLELINE);
+                ok = false;
+                break;
+            }
+            if (hPrintFont)
+                SelectObject(hDC, hPrintFont);
+            int y = area.top;
+            for (int i = 0; i < linesPerPage && index < printed.size(); ++i, ++index)
+            {
+                const std::wstring &piece = printed[index];
+                TextOutW(hDC, area.left, y, piece.c_str(), static_cast<int>(piece.size()));
                 y += lineHeight;
             }
-            EndPage(hDC);
-        }
-        SelectObject(hDC, hOldFont);
-        DeleteObject(hPrintFont);
-        EndDoc(hDC);
+            if (EndPage(hDC) <= 0)
+            {
+                ok = false;
+                break;
+            }
+        } while (index < printed.size());
+        if (ok)
+            ok = EndDoc(hDC) > 0;
+        else
+            AbortDoc(hDC);
     }
+    if (hOldFont)
+        SelectObject(hDC, hOldFont);
+    if (hPrintFont)
+        DeleteObject(hPrintFont);
     DeleteDC(hDC);
+    if (!ok && !cancelled)
+    {
+        // TODO(lang): move to the language strings.
+        MessageBoxW(g_hwndMain, L"The document could not be printed.", lang.msgError.c_str(), MB_ICONERROR);
+    }
 }
 
 void FilePageSetup()
