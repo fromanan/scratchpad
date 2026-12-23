@@ -192,19 +192,66 @@ static void WrapLineForPrint(HDC hDC, const std::wstring &line, int maxWidth, st
     }
 }
 
+// Page Setup margins, in hundredths of a millimetre from the edges of the paper: 20 mm at the
+// sides and 25 mm at the top and bottom until the user picks others.
+static constexpr RECT DEFAULT_PAGE_MARGINS = {2000, 2500, 2000, 2500};
+
+// g_pageSetup is set up the first time Page Setup or Print needs it.
+static void InitPageSetup()
+{
+    if (g_pageSetup.lStructSize != 0)
+        return;
+    g_pageSetup.lStructSize = sizeof(g_pageSetup);
+    g_pageSetup.rtMargin = DEFAULT_PAGE_MARGINS;
+}
+
+// g_pageSetup owns the printer and paper choice (hDevMode and hDevNames) shared by Page Setup
+// and Print. Each dialog gets the handles, may free or reallocate them itself and returns the
+// ones to keep, so the caller stores what it returns and frees nothing. They are only freed
+// here, when the saved printer no longer exists, and otherwise live until the process exits.
+static void ForgetSavedPrinter()
+{
+    if (g_pageSetup.hDevMode)
+        GlobalFree(g_pageSetup.hDevMode);
+    if (g_pageSetup.hDevNames)
+        GlobalFree(g_pageSetup.hDevNames);
+    g_pageSetup.hDevMode = nullptr;
+    g_pageSetup.hDevNames = nullptr;
+}
+
+static bool HasSavedPrinter() { return g_pageSetup.hDevMode || g_pageSetup.hDevNames; }
+
+// The dialogs fail with these when the saved printer was removed or renamed.
+static bool IsSavedPrinterError(DWORD error)
+{
+    return error == PDERR_PRINTERNOTFOUND || error == PDERR_DNDMMISMATCH;
+}
+
 void FilePrint()
 {
     std::wstring text = GetEditorText();
+    InitPageSetup();
     PRINTDLGW pd = {};
     pd.lStructSize = sizeof(pd);
     pd.hwndOwner = g_hwndMain;
     pd.Flags = PD_RETURNDC | PD_NOPAGENUMS | PD_NOSELECTION;
-    if (!PrintDlgW(&pd))
+    pd.hDevMode = g_pageSetup.hDevMode;
+    pd.hDevNames = g_pageSetup.hDevNames;
+    BOOL chosen = PrintDlgW(&pd);
+    if (!chosen && HasSavedPrinter() && IsSavedPrinterError(CommDlgExtendedError()))
+    {
+        // Fall back to the default printer, as before Page Setup was used.
+        ForgetSavedPrinter();
+        pd.hDevMode = nullptr;
+        pd.hDevNames = nullptr;
+        chosen = PrintDlgW(&pd);
+    }
+    // Keep what the dialog returned, even when cancelled: the handles passed in may have been
+    // replaced, and the ones returned (the same ones if nothing changed) are now the shared ones.
+    g_pageSetup.hDevMode = pd.hDevMode;
+    g_pageSetup.hDevNames = pd.hDevNames;
+    if (!chosen)
         return;
-    if (pd.hDevMode)
-        GlobalFree(pd.hDevMode);
-    if (pd.hDevNames)
-        GlobalFree(pd.hDevNames);
     HDC hDC = pd.hDC;
     if (!hDC)
         return;
@@ -215,11 +262,8 @@ void FilePrint()
     di.lpszDocName = docName.c_str();
 
     // Page Setup margins are in hundredths of a millimetre from the edges of the paper, while
-    // device coordinates start at the printable area. Without margins (Page Setup never used),
-    // print with 20 mm at the sides and 25 mm at the top and bottom.
-    RECT margins = g_pageSetup.rtMargin;
-    if (margins.left == 0 && margins.top == 0 && margins.right == 0 && margins.bottom == 0)
-        margins = {2000, 2500, 2000, 2500};
+    // device coordinates start at the printable area.
+    const RECT margins = g_pageSetup.rtMargin;
     const int dpiX = GetDeviceCaps(hDC, LOGPIXELSX);
     const int dpiY = GetDeviceCaps(hDC, LOGPIXELSY);
     const int printableWidth = GetDeviceCaps(hDC, HORZRES);
@@ -308,10 +352,15 @@ void FilePrint()
 
 void FilePageSetup()
 {
-    g_pageSetup.lStructSize = sizeof(g_pageSetup);
+    InitPageSetup();
     g_pageSetup.hwndOwner = g_hwndMain;
     g_pageSetup.Flags = PSD_MARGINS | PSD_INHUNDREDTHSOFMILLIMETERS;
-    PageSetupDlgW(&g_pageSetup);
+    // The dialog updates g_pageSetup's handles in place, so it keeps owning them.
+    if (!PageSetupDlgW(&g_pageSetup) && HasSavedPrinter() && IsSavedPrinterError(CommDlgExtendedError()))
+    {
+        ForgetSavedPrinter();
+        PageSetupDlgW(&g_pageSetup);
+    }
 }
 
 void EditUndo() { SendMessageW(g_hwndEditor, EM_UNDO, 0, 0); }
