@@ -20,7 +20,12 @@
 
 std::wstring GetEditorText();
 void SetEditorText(const std::wstring &text);
-std::pair<int, int> GetCursorPos();
+// Number of characters in the editor, counted the way RichEdit character positions count them.
+LONG GetEditorTextLength();
+// Text between two character positions (fewer characters if the range runs past the end).
+std::wstring GetEditorTextRange(LONG cpMin, LONG cpMax);
+// One-based line and column of the caret.
+std::pair<int, int> GetCaretLineColumn();
 void ApplyFont();
 void ApplyZoom();
 void ApplyWordWrap();
