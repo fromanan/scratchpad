@@ -44,6 +44,9 @@ add_executable(legacy-notepad WIN32
     src/notepad.rc
 )
 
+# The product is Scratchpad: build the file as scratchpad.exe. The target keeps its old
+# name, which scripts and docs use (cmake --build --target legacy-notepad).
+set_target_properties(legacy-notepad PROPERTIES OUTPUT_NAME scratchpad)
 target_include_directories(legacy-notepad PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/modules)
 target_compile_definitions(legacy-notepad PRIVATE UNICODE _UNICODE)
 
@@ -132,15 +135,19 @@ install(FILES LICENSE README.md DESTINATION .)
 
 # Installer / packaging (CPack with NSIS)
 set(CPACK_GENERATOR "NSIS")
+# With the version, the package name sets the default install folder
+# ("Program Files\legacy-notepad <version>") and the uninstall registry key that the
+# "uninstall the previous version first" step reads. Keep it unchanged so a new installer
+# still finds an existing install. Only the installer's own file name uses the new name.
 set(CPACK_PACKAGE_NAME "legacy-notepad")
 # The vendor names the installer's registry key, which finds the previous install to
 # uninstall it first. Keep it unchanged so upgrades from older installers still work.
 set(CPACK_PACKAGE_VENDOR "Legacy Notepad")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 if(CMAKE_GENERATOR_PLATFORM)
-    set(CPACK_PACKAGE_FILE_NAME "legacy-notepad-${PROJECT_VERSION}-${CMAKE_GENERATOR_PLATFORM}")
+    set(CPACK_PACKAGE_FILE_NAME "scratchpad-${PROJECT_VERSION}-${CMAKE_GENERATOR_PLATFORM}")
 else()
-    set(CPACK_PACKAGE_FILE_NAME "legacy-notepad-${PROJECT_VERSION}")
+    set(CPACK_PACKAGE_FILE_NAME "scratchpad-${PROJECT_VERSION}")
 endif()
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
 set(CPACK_NSIS_DISPLAY_NAME "Scratchpad")

@@ -50,14 +50,14 @@ cmake -G "MinGW Makefiles" ..
 mingw32-make -j$(nproc)
 
 # 4. Run the application
-.\legacy-notepad.exe
+.\scratchpad.exe
 ```
 
 ### Using Visual Studio (MSVC)
 
 1. Open the folder in Visual Studio 2022.
 2. Visual Studio will automatically detect `CMakeLists.txt` and configure the project.
-3. Select `legacy-notepad.exe` in the startup item dropdown.
+3. Select `scratchpad.exe` in the startup item dropdown.
 4. Press `F5` to build and run.
 
 Alternatively, via command line:
@@ -136,7 +136,7 @@ Scratchpad writes verified recovery snapshots of unsaved changes to `%LOCALAPPDA
 
 **Startup.** Opening Scratchpad without a file restores drafts that no window holds, such as those left by a crash or power loss: this window takes the newest, each other one opens in its own window, where its window last was. Opening a file also reopens those drafts in their own windows. Startup deletes expired closed drafts and files left behind by interrupted writes; a draft that would reopen is never deleted, however old. A draft that cannot be read is reported and kept.
 
-**Exiting on request.** `legacy-notepad.exe --exit` asks every running Scratchpad window to back up its unsaved changes and close, without prompts, as signing out does; their drafts reopen the next time you start Scratchpad. A window with a dialog or a save prompt open declines, as does one whose changes cannot be backed up. The command shows nothing; it waits up to 30 seconds and exits with 0 when every window closed, or 1 when any declined or did not finish. Installers and deploy scripts can use it before replacing the executable.
+**Exiting on request.** `scratchpad.exe --exit` asks every running Scratchpad window to back up its unsaved changes and close, without prompts, as signing out does; their drafts reopen the next time you start Scratchpad. A window with a dialog or a save prompt open declines, as does one whose changes cannot be backed up. The command shows nothing; it waits up to 30 seconds and exits with 0 when every window closed, or 1 when any declined or did not finish. Installers and deploy scripts can use it before replacing the executable.
 
 Recovered documents preserve the source filename, encoding, and line endings. The first Save opens Save As. A successful Save removes that document's recovery snapshot.
 
@@ -152,7 +152,7 @@ MIT License - see [LICENSE](LICENSE).
 
 ## Known issues
 
-- Windows Defender flags legacy-notepad-x86.exe; see issue #26: https://github.com/ForLoopCodes/legacy-notepad/issues/26
+- Windows Defender has flagged the 32-bit build (released before the rename as `legacy-notepad-x86.exe`; now `scratchpad.exe` in the Win32 release files); see issue #26: https://github.com/ForLoopCodes/legacy-notepad/issues/26
 
 ## Notes
 
