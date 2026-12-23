@@ -80,6 +80,8 @@ inline LangStrings g_langEN = {
     L"OK",
     L"Cancel",
     L"Opacity (10-100%):",
+    L"Background Opacity",
+    L"Opacity (0-100%):",
 
     L"Cannot find \"",
     L"Do you want to save changes to ",

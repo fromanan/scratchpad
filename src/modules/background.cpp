@@ -17,6 +17,7 @@
 #include "core/globals.h"
 #include "theme.h"
 #include "resource.h"
+#include "lang/lang.h"
 #include <commdlg.h>
 #include <uxtheme.h>
 #include <algorithm>
@@ -328,9 +329,16 @@ static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARA
     switch (msg)
     {
     case WM_INITDIALOG:
+    {
+        const auto &lang = GetLangStrings();
+        SetWindowTextW(hDlg, lang.dialogBgOpacity.c_str());
+        SetDlgItemTextW(hDlg, IDC_DLG_VALUE_LABEL, lang.dialogBgOpacityLabel.c_str());
+        SetDlgItemTextW(hDlg, IDOK, lang.dialogOK.c_str());
+        SetDlgItemTextW(hDlg, IDCANCEL, lang.dialogCancel.c_str());
         SetDlgItemInt(hDlg, IDC_DLG_VALUE, g_state.background.opacity * 100 / 255, FALSE);
         ApplyBackgroundDialogDarkMode(hDlg);
         return TRUE;
+    }
     case WM_CTLCOLOREDIT:
         if (IsDarkMode())
         {

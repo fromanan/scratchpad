@@ -81,6 +81,8 @@ struct LangStrings
     std::wstring dialogOK;
     std::wstring dialogCancel;
     std::wstring dialogOpacityLabel;
+    std::wstring dialogBgOpacity;
+    std::wstring dialogBgOpacityLabel;
 
     std::wstring msgCannotFind;
     std::wstring msgSaveChanges;
