@@ -26,7 +26,11 @@
 #include <richedit.h>
 #include <shlwapi.h>
 #include <shellapi.h>
+#include <algorithm>
 #include <vector>
+
+// Characters for a path from the Open and Save As dialogs: the longest path Windows supports.
+static const size_t LONG_PATH_BUFFER = 32768;
 
 static HICON LoadCustomIcon(const wchar_t *path)
 {
@@ -84,16 +88,16 @@ void FileOpen()
 {
     if (!ConfirmDiscard())
         return;
-    wchar_t path[MAX_PATH] = {0};
+    std::vector<wchar_t> path(LONG_PATH_BUFFER, L'\0');
     OPENFILENAMEW ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwndMain;
     ofn.lpstrFilter = L"Text Documents (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
-    ofn.lpstrFile = path;
-    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrFile = path.data();
+    ofn.nMaxFile = static_cast<DWORD>(path.size());
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ENABLESIZING;
     if (GetOpenFileNameW(&ofn))
-        LoadFile(path);
+        LoadFile(path.data());
 }
 
 bool FileSave()
@@ -105,18 +109,18 @@ bool FileSave()
 
 bool FileSaveAs()
 {
-    wchar_t path[MAX_PATH] = {0};
-    if (g_state.recovered && g_state.filePath.size() < ARRAYSIZE(path))
-        lstrcpyW(path, g_state.filePath.c_str());
+    std::vector<wchar_t> path(LONG_PATH_BUFFER, L'\0');
+    if (g_state.recovered && g_state.filePath.size() < path.size())
+        std::copy(g_state.filePath.begin(), g_state.filePath.end(), path.begin());
     OPENFILENAMEW ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwndMain;
     ofn.lpstrFilter = L"Text Documents (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
-    ofn.lpstrFile = path;
-    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrFile = path.data();
+    ofn.nMaxFile = static_cast<DWORD>(path.size());
     ofn.lpstrDefExt = L"txt";
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_ENABLESIZING;
-    return GetSaveFileNameW(&ofn) && SaveToPath(path);
+    return GetSaveFileNameW(&ofn) && SaveToPath(path.data());
 }
 
 void FilePrint()
