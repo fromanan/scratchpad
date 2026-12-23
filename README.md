@@ -128,7 +128,7 @@ CMakeLists.txt
 
 ## Draft recovery
 
-Scratchpad writes verified recovery snapshots of unsaved changes to `%LOCALAPPDATA%\Scratchpad\Recovery` on a background worker. While you type, it takes a new snapshot about once a second when the worker is free. After a crash, any edits since the last completed snapshot can be lost.
+Scratchpad writes verified recovery snapshots of unsaved changes to `%LOCALAPPDATA%\Scratchpad\Recovery` on a background worker. While you type, it takes a new snapshot about once a second when the worker is free. Documents over 1 MB are snapshotted less often while you keep typing: about one second apart per MB, at most 30 seconds apart. Closing, signing out, restarting and `--exit` always write the latest changes first. After a crash, any edits since the last completed snapshot can be lost.
 
 **Restarts.** Each window registers with Windows application restart, so after a crash, a hang, an update, or a restart with **Settings → Accounts → Sign-in options → Automatically save my restartable apps** turned on, Windows reopens every window as it was: a window with unsaved changes comes back with its draft, a window showing a saved file reopens that file, and an empty window reopens empty. Each window returns to its position and size, still maximized or minimized if it was; a position on a monitor that is gone moves onto a connected one. Windows reopened this way do not take the focus. When Windows signs out, restarts, or an installer closes Scratchpad, it backs up the latest edits without asking. If unsaved changes cannot be backed up, Scratchpad holds up the restart and Windows shows why.
 

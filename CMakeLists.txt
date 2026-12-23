@@ -113,6 +113,19 @@ endif()
 add_test(NAME safe-write COMMAND safe-write-tests)
 set_tests_properties(safe-write PROPERTIES LABELS unit)
 
+add_executable(recovery-schedule-tests
+    tests/recovery_schedule_tests.cpp
+)
+target_include_directories(recovery-schedule-tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(recovery-schedule-tests PRIVATE UNICODE _UNICODE)
+if(MSVC)
+    target_link_options(recovery-schedule-tests PRIVATE /SUBSYSTEM:CONSOLE /ENTRY:mainCRTStartup)
+else()
+    target_link_options(recovery-schedule-tests PRIVATE -mconsole)
+endif()
+add_test(NAME recovery-schedule COMMAND recovery-schedule-tests)
+set_tests_properties(recovery-schedule PROPERTIES LABELS unit)
+
 # Installation
 install(TARGETS legacy-notepad DESTINATION .)
 install(FILES LICENSE README.md DESTINATION .)

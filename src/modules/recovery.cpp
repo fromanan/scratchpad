@@ -13,6 +13,7 @@
 
 #include "commands.h"
 #include "core/globals.h"
+#include "core/recovery_schedule.h"
 #include "editor.h"
 #include "lang/lang.h"
 #include "resource.h"
@@ -73,6 +74,9 @@ HANDLE activeClaim = nullptr;
 std::future<bool> pendingWrite;
 bool needsWrite = false;
 bool writing = false;
+// When the active draft's last snapshot started (GetTickCount64), or 0 before its first. Large
+// documents wait RecoverySnapshotInterval after it before RecoveryTick takes another; flushes don't.
+ULONGLONG lastSnapshotStart = 0;
 // The active draft has a verified snapshot on disk, so a restart can reopen it.
 bool draftWritten = false;
 // Set between WM_QUERYENDSESSION and a cancelled WM_ENDSESSION: closing then keeps the draft.
@@ -330,6 +334,7 @@ bool BeginWrite()
         pendingWrite = std::async(std::launch::async, WriteSnapshot, DraftPath(activeId, false), std::move(snapshot));
         writing = true;
         needsWrite = false;
+        lastSnapshotStart = GetTickCount64();
         return true;
     }
     catch (...)
@@ -365,6 +370,8 @@ void ReleaseActive()
     needsWrite = false;
     draftWritten = false;
     savedPlacement = {};
+    // A new draft has nothing on disk yet, so its first snapshot is never held back.
+    lastSnapshotStart = 0;
 }
 
 // Deletes the active draft and its window placement. Succeeds when there is none.
@@ -381,7 +388,7 @@ bool RemoveDraft()
 // startup. An empty document is not worth keeping, so its draft is deleted instead.
 bool SetAside()
 {
-    if (GetEditorText().empty())
+    if (GetEditorTextLength() == 0)
     {
         FinishWrite();
         const bool removed = RemoveDraft();
@@ -818,11 +825,24 @@ void RecoveryChanged()
     needsWrite = true;
 }
 
+namespace
+{
+// Whether enough time has passed since the last snapshot for one more of a document this size. Only
+// RecoveryTick waits for this; FlushRecovery always writes at once.
+bool SnapshotDue()
+{
+    if (!lastSnapshotStart)
+        return true;
+    const unsigned long interval = RecoverySnapshotInterval(GetEditorTextLength());
+    return !interval || GetTickCount64() - lastSnapshotStart >= interval;
+}
+}
+
 void RecoveryTick()
 {
     if (writing && pendingWrite.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         FinishWrite();
-    if (g_state.modified && needsWrite && !writing)
+    if (g_state.modified && needsWrite && !writing && SnapshotDue())
         BeginWrite();
     UpdateSession();
 }

@@ -75,6 +75,13 @@ EditorFormatGuard::~EditorFormatGuard()
 std::wstring GetEditorText()
 {
     std::wstring text;
+    // Room for the whole text up front, with each paragraph mark counted as the CR LF it streams out
+    // as, so a large document is copied once instead of being regrown (and briefly held twice) as it
+    // arrives. Only a size hint: the text is the same if the count is off.
+    GETTEXTLENGTHEX gtl = {GTL_NUMCHARS | GTL_PRECISE | GTL_USECRLF, 1200};
+    const LRESULT length = SendMessageW(g_hwndEditor, EM_GETTEXTLENGTHEX, reinterpret_cast<WPARAM>(&gtl), 0);
+    if (length > 0)
+        text.reserve(static_cast<size_t>(length));
     StreamOutCookie cookie = {&text};
     EDITSTREAM es = {reinterpret_cast<DWORD_PTR>(&cookie), 0, StreamOutCallback};
     SendMessageW(g_hwndEditor, EM_STREAMOUT, SF_TEXT | SF_UNICODE, reinterpret_cast<LPARAM>(&es));
