@@ -10,14 +10,23 @@
                           ███    ███ ▀
 
   Settings management for persisting user preferences via Windows Registry.
-  Handles font settings, always on top, window size and position storage and retrieval.
+  Handles user preferences (font, view, theme, background, icon, recent files) and window
+  size and position storage and retrieval.
 */
 
 #include "settings.h"
 #include "core/globals.h"
 #include "core/types.h"
 #include "ui.h"
+#include "editor.h"
+#include "theme.h"
+#include "background.h"
+#include "file.h"
+#include "commands.h"
+#include "resource.h"
 #include <windows.h>
+#include <algorithm>
+#include <string>
 
 #define SETTINGS_KEY L"Software\\LegacyNotepad"
 #define FONT_NAME_VALUE L"FontName"
@@ -31,99 +40,303 @@
 #define WINDOW_WIDTH_VALUE L"WindowWidth"
 #define WINDOW_HEIGHT_VALUE L"WindowHeight"
 #define WINDOW_DPI_VALUE L"WindowDpi"
+#define WORD_WRAP_VALUE L"WordWrap"
+#define ZOOM_LEVEL_VALUE L"ZoomLevel"
+#define STATUS_BAR_VALUE L"StatusBar"
+#define THEME_VALUE L"Theme"
+#define RECENT_FILE_VALUE_PREFIX L"RecentFile"
+#define BG_IMAGE_VALUE L"BackgroundImage"
+#define BG_ENABLED_VALUE L"BackgroundEnabled"
+#define BG_POSITION_VALUE L"BackgroundPosition"
+#define BG_OPACITY_VALUE L"BackgroundOpacity"
+#define WINDOW_OPACITY_VALUE L"WindowOpacity"
+#define CUSTOM_ICON_VALUE L"CustomIcon"
 #define MIN_FONT_SIZE 8
 #define MAX_FONT_SIZE 72
+#define MAX_FONT_WEIGHT 1000
+// The transparency dialog allows 10-100%, which is 25-255.
+#define MIN_WINDOW_OPACITY 25
+// Longest path the Unicode file APIs accept.
+#define MAX_SETTING_PATH 32767
 
-void LoadFontSettings()
+// Set while ApplySavedSettings runs, so re-applying a loaded value does not write it back.
+static bool s_applyingSettings = false;
+
+static bool ReadDword(HKEY hKey, const wchar_t *name, DWORD &value)
 {
-    HKEY hKey;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
-    {
-        wchar_t fontName[LF_FACESIZE] = {0};
-        DWORD size = sizeof(fontName);
-        if (RegQueryValueExW(hKey, FONT_NAME_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(fontName), &size) == ERROR_SUCCESS)
-        {
-            g_state.fontName = fontName;
-        }
-
-        DWORD fontSize = 0;
-        size = sizeof(fontSize);
-        if (RegQueryValueExW(hKey, FONT_SIZE_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&fontSize), &size) == ERROR_SUCCESS)
-        {
-            if (fontSize >= MIN_FONT_SIZE && fontSize <= MAX_FONT_SIZE)
-            {
-                g_state.fontSize = static_cast<int>(fontSize);
-            }
-        }
-
-        DWORD weight = FW_NORMAL;
-        size = sizeof(weight);
-        if (RegQueryValueExW(hKey, FONT_WEIGHT_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&weight), &size) == ERROR_SUCCESS)
-        {
-            g_state.fontWeight = static_cast<int>(weight);
-        }
-
-        DWORD italic = 0;
-        size = sizeof(italic);
-        if (RegQueryValueExW(hKey, FONT_ITALIC_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&italic), &size) == ERROR_SUCCESS)
-        {
-            g_state.fontItalic = (italic != 0);
-        }
-
-        DWORD underline = 0;
-        size = sizeof(underline);
-        if (RegQueryValueExW(hKey, FONT_UNDERLINE_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&underline), &size) == ERROR_SUCCESS)
-        {
-            g_state.fontUnderline = (underline != 0);
-        }
-
-        DWORD top = 0;
-        size = sizeof(top);
-        if (RegQueryValueExW(hKey, ALWAYS_ON_TOP_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&top), &size) == ERROR_SUCCESS)
-        {
-            g_state.alwaysOnTop = (top != 0);
-        }
-
-        RegCloseKey(hKey);
-    }
+    DWORD data = 0;
+    DWORD size = sizeof(data);
+    if (RegGetValueW(hKey, nullptr, name, RRF_RT_REG_DWORD, nullptr, &data, &size) != ERROR_SUCCESS)
+        return false;
+    value = data;
+    return true;
 }
 
-void SaveFontSettings()
+static bool ReadBool(HKEY hKey, const wchar_t *name, bool &value)
+{
+    DWORD data = 0;
+    if (!ReadDword(hKey, name, data) || data > 1)
+        return false;
+    value = (data != 0);
+    return true;
+}
+
+// Reads a non-empty REG_SZ of at most maxChars characters.
+static bool ReadString(HKEY hKey, const wchar_t *name, size_t maxChars, std::wstring &value)
+{
+    DWORD size = 0;
+    if (RegGetValueW(hKey, nullptr, name, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS)
+        return false;
+    if (size < 2 * sizeof(wchar_t) || size > (maxChars + 1) * sizeof(wchar_t))
+        return false;
+    std::wstring buffer(size / sizeof(wchar_t) + 1, L'\0');
+    size = static_cast<DWORD>(buffer.size() * sizeof(wchar_t));
+    if (RegGetValueW(hKey, nullptr, name, RRF_RT_REG_SZ, nullptr, &buffer[0], &size) != ERROR_SUCCESS)
+        return false;
+    buffer.resize(wcsnlen(buffer.c_str(), buffer.size()));
+    if (buffer.empty() || buffer.size() > maxChars)
+        return false;
+    value = buffer;
+    return true;
+}
+
+static void WriteDword(HKEY hKey, const wchar_t *name, DWORD value)
+{
+    RegSetValueExW(hKey, name, 0, REG_DWORD, reinterpret_cast<const BYTE *>(&value), sizeof(value));
+}
+
+static void WriteBool(HKEY hKey, const wchar_t *name, bool value)
+{
+    WriteDword(hKey, name, value ? 1 : 0);
+}
+
+// Writes a REG_SZ, or deletes the value when the string is empty.
+static void WriteString(HKEY hKey, const wchar_t *name, const std::wstring &value)
+{
+    if (value.empty() || value.size() > MAX_SETTING_PATH)
+    {
+        RegDeleteValueW(hKey, name);
+        return;
+    }
+    RegSetValueExW(hKey, name, 0, REG_SZ,
+                   reinterpret_cast<const BYTE *>(value.c_str()),
+                   static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+}
+
+static std::wstring RecentFileValueName(size_t index)
+{
+    return RECENT_FILE_VALUE_PREFIX + std::to_wstring(index);
+}
+
+void LoadSettings(unsigned groups)
 {
     HKEY hKey;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, nullptr, 0, KEY_WRITE, nullptr, &hKey, nullptr) == ERROR_SUCCESS)
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+        return;
+
+    DWORD value = 0;
+    bool flag = false;
+    std::wstring text;
+
+    if (groups & SettingFont)
     {
-        RegSetValueExW(hKey, FONT_NAME_VALUE, 0, REG_SZ,
-                       reinterpret_cast<const BYTE *>(g_state.fontName.c_str()),
-                       static_cast<DWORD>((g_state.fontName.length() + 1) * sizeof(wchar_t)));
-
-        DWORD fontSize = static_cast<DWORD>(g_state.fontSize);
-        RegSetValueExW(hKey, FONT_SIZE_VALUE, 0, REG_DWORD,
-                       reinterpret_cast<const BYTE *>(&fontSize),
-                       sizeof(fontSize));
-
-        DWORD weight = static_cast<DWORD>(g_state.fontWeight);
-        RegSetValueExW(hKey, FONT_WEIGHT_VALUE, 0, REG_DWORD,
-                       reinterpret_cast<const BYTE *>(&weight),
-                       sizeof(weight));
-
-        DWORD italic = g_state.fontItalic ? 1 : 0;
-        RegSetValueExW(hKey, FONT_ITALIC_VALUE, 0, REG_DWORD,
-                       reinterpret_cast<const BYTE *>(&italic),
-                       sizeof(italic));
-
-        DWORD underline = g_state.fontUnderline ? 1 : 0;
-        RegSetValueExW(hKey, FONT_UNDERLINE_VALUE, 0, REG_DWORD,
-                       reinterpret_cast<const BYTE *>(&underline),
-                       sizeof(underline));
-
-        DWORD top = g_state.alwaysOnTop ? 1 : 0;
-        RegSetValueExW(hKey, ALWAYS_ON_TOP_VALUE, 0, REG_DWORD,
-                       reinterpret_cast<const BYTE *>(&top),
-                       sizeof(top));
-
-        RegCloseKey(hKey);
+        if (ReadString(hKey, FONT_NAME_VALUE, LF_FACESIZE - 1, text))
+            g_state.fontName = text;
+        if (ReadDword(hKey, FONT_SIZE_VALUE, value) && value >= MIN_FONT_SIZE && value <= MAX_FONT_SIZE)
+            g_state.fontSize = static_cast<int>(value);
+        if (ReadDword(hKey, FONT_WEIGHT_VALUE, value) && value <= MAX_FONT_WEIGHT)
+            g_state.fontWeight = static_cast<int>(value);
+        if (ReadBool(hKey, FONT_ITALIC_VALUE, flag))
+            g_state.fontItalic = flag;
+        if (ReadBool(hKey, FONT_UNDERLINE_VALUE, flag))
+            g_state.fontUnderline = flag;
     }
+    if (groups & SettingAlwaysOnTop)
+    {
+        if (ReadBool(hKey, ALWAYS_ON_TOP_VALUE, flag))
+            g_state.alwaysOnTop = flag;
+    }
+    if (groups & SettingWordWrap)
+    {
+        if (ReadBool(hKey, WORD_WRAP_VALUE, flag))
+            g_state.wordWrap = flag;
+    }
+    if (groups & SettingZoom)
+    {
+        if (ReadDword(hKey, ZOOM_LEVEL_VALUE, value) && value >= ZOOM_MIN && value <= ZOOM_MAX)
+            g_state.zoomLevel = static_cast<int>(value);
+    }
+    if (groups & SettingStatusBar)
+    {
+        if (ReadBool(hKey, STATUS_BAR_VALUE, flag))
+            g_state.showStatusBar = flag;
+    }
+    if (groups & SettingTheme)
+    {
+        if (ReadDword(hKey, THEME_VALUE, value) && value <= static_cast<DWORD>(Theme::Dark))
+            g_state.theme = static_cast<Theme>(value);
+    }
+    if (groups & SettingRecentFiles)
+    {
+        g_state.recentFiles.clear();
+        for (size_t i = 0; i < MAX_RECENT_FILES; ++i)
+        {
+            if (!ReadString(hKey, RecentFileValueName(i).c_str(), MAX_SETTING_PATH, text))
+                continue;
+            if (std::find(g_state.recentFiles.begin(), g_state.recentFiles.end(), text) == g_state.recentFiles.end())
+                g_state.recentFiles.push_back(text);
+        }
+    }
+    if (groups & SettingBackgroundImage)
+    {
+        g_state.background.imagePath.clear();
+        g_state.background.enabled = false;
+        if (ReadString(hKey, BG_IMAGE_VALUE, MAX_SETTING_PATH, text))
+        {
+            g_state.background.imagePath = text;
+            if (ReadBool(hKey, BG_ENABLED_VALUE, flag))
+                g_state.background.enabled = flag;
+        }
+    }
+    if (groups & SettingBackgroundPosition)
+    {
+        if (ReadDword(hKey, BG_POSITION_VALUE, value) && value <= static_cast<DWORD>(BgPosition::Fill))
+            g_state.background.position = static_cast<BgPosition>(value);
+    }
+    if (groups & SettingBackgroundOpacity)
+    {
+        if (ReadDword(hKey, BG_OPACITY_VALUE, value) && value <= 255)
+            g_state.background.opacity = static_cast<BYTE>(value);
+    }
+    if (groups & SettingWindowOpacity)
+    {
+        if (ReadDword(hKey, WINDOW_OPACITY_VALUE, value) && value >= MIN_WINDOW_OPACITY && value <= 255)
+            g_state.windowOpacity = static_cast<BYTE>(value);
+    }
+    if (groups & SettingCustomIcon)
+    {
+        g_state.customIconPath.clear();
+        if (ReadString(hKey, CUSTOM_ICON_VALUE, MAX_SETTING_PATH, text))
+            g_state.customIconPath = text;
+    }
+
+    RegCloseKey(hKey);
+}
+
+void SaveSettings(unsigned groups)
+{
+    if (s_applyingSettings)
+        return;
+    HKEY hKey;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, nullptr, 0, KEY_READ | KEY_WRITE, nullptr, &hKey, nullptr) != ERROR_SUCCESS)
+        return;
+
+    if (groups & SettingFont)
+    {
+        WriteString(hKey, FONT_NAME_VALUE, g_state.fontName);
+        WriteDword(hKey, FONT_SIZE_VALUE, static_cast<DWORD>(g_state.fontSize));
+        WriteDword(hKey, FONT_WEIGHT_VALUE, static_cast<DWORD>(g_state.fontWeight));
+        WriteBool(hKey, FONT_ITALIC_VALUE, g_state.fontItalic);
+        WriteBool(hKey, FONT_UNDERLINE_VALUE, g_state.fontUnderline);
+    }
+    if (groups & SettingAlwaysOnTop)
+        WriteBool(hKey, ALWAYS_ON_TOP_VALUE, g_state.alwaysOnTop);
+    if (groups & SettingWordWrap)
+        WriteBool(hKey, WORD_WRAP_VALUE, g_state.wordWrap);
+    if (groups & SettingZoom)
+        WriteDword(hKey, ZOOM_LEVEL_VALUE, static_cast<DWORD>(g_state.zoomLevel));
+    if (groups & SettingStatusBar)
+        WriteBool(hKey, STATUS_BAR_VALUE, g_state.showStatusBar);
+    if (groups & SettingTheme)
+        WriteDword(hKey, THEME_VALUE, static_cast<DWORD>(g_state.theme));
+    if (groups & SettingRecentFiles)
+    {
+        size_t count = 0;
+        for (const auto &file : g_state.recentFiles)
+        {
+            if (count >= MAX_RECENT_FILES)
+                break;
+            WriteString(hKey, RecentFileValueName(count++).c_str(), file);
+        }
+        // Remove entries left over from a longer list.
+        for (size_t i = count; i < MAX_RECENT_FILES; ++i)
+            RegDeleteValueW(hKey, RecentFileValueName(i).c_str());
+    }
+    if (groups & SettingBackgroundImage)
+    {
+        WriteString(hKey, BG_IMAGE_VALUE, g_state.background.imagePath);
+        WriteBool(hKey, BG_ENABLED_VALUE, g_state.background.enabled && !g_state.background.imagePath.empty());
+    }
+    if (groups & SettingBackgroundPosition)
+        WriteDword(hKey, BG_POSITION_VALUE, static_cast<DWORD>(g_state.background.position));
+    if (groups & SettingBackgroundOpacity)
+        WriteDword(hKey, BG_OPACITY_VALUE, g_state.background.opacity);
+    if (groups & SettingWindowOpacity)
+        WriteDword(hKey, WINDOW_OPACITY_VALUE, g_state.windowOpacity);
+    if (groups & SettingCustomIcon)
+        WriteString(hKey, CUSTOM_ICON_VALUE, g_state.customIconPath);
+
+    RegCloseKey(hKey);
+}
+
+void ApplySavedSettings()
+{
+    s_applyingSettings = true;
+    HMENU hMenu = GetMenu(g_hwndMain);
+
+    // Font and zoom.
+    ApplyFont();
+
+    CheckMenuItem(hMenu, IDM_FORMAT_WORDWRAP, MF_BYCOMMAND | (g_state.wordWrap ? MF_CHECKED : MF_UNCHECKED));
+    ApplyWordWrap();
+
+    CheckMenuItem(hMenu, IDM_VIEW_STATUSBAR, MF_BYCOMMAND | (g_state.showStatusBar ? MF_CHECKED : MF_UNCHECKED));
+    ResizeControls();
+
+    CheckMenuItem(hMenu, IDM_VIEW_ALWAYSONTOP, MF_BYCOMMAND | (g_state.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED));
+    if (g_state.alwaysOnTop)
+        SetWindowPos(g_hwndMain, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+    if (g_state.windowOpacity < 255)
+    {
+        SetWindowLongW(g_hwndMain, GWL_EXSTYLE, GetWindowLongW(g_hwndMain, GWL_EXSTYLE) | WS_EX_LAYERED);
+        SetLayeredWindowAttributes(g_hwndMain, 0, g_state.windowOpacity, LWA_ALPHA);
+    }
+
+    // The position command IDs run in BgPosition order.
+    const UINT checkedPos = IDM_VIEW_BG_POS_TOPLEFT + static_cast<UINT>(g_state.background.position);
+    for (UINT id = IDM_VIEW_BG_POS_TOPLEFT; id <= IDM_VIEW_BG_POS_FILL; ++id)
+        CheckMenuItem(hMenu, id, MF_BYCOMMAND | (id == checkedPos ? MF_CHECKED : MF_UNCHECKED));
+    // A missing or unreadable image leaves the background off; the saved path is kept.
+    if (g_state.background.enabled && !g_state.background.imagePath.empty())
+        LoadBackgroundImage(g_state.background.imagePath);
+
+    bool forgetIcon = false;
+    if (!g_state.customIconPath.empty())
+    {
+        HICON hIcon = LoadCustomIcon(g_state.customIconPath.c_str());
+        if (hIcon)
+        {
+            g_hCustomIcon = hIcon;
+            SendMessageW(g_hwndMain, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hIcon));
+            SendMessageW(g_hwndMain, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hIcon));
+        }
+        else
+        {
+            // Keep the class's default icon and stop trying this path.
+            g_state.customIconPath.clear();
+            forgetIcon = true;
+        }
+    }
+
+    UpdateRecentFilesMenu();
+
+    // Last, so the editor colours are set after the font. Also sets the Dark Mode check mark.
+    ApplyTheme();
+
+    s_applyingSettings = false;
+    if (forgetIcon)
+        SaveSettings(SettingCustomIcon);
 }
 
 void LoadWindowSettings()

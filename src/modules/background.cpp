@@ -14,85 +14,14 @@
 */
 
 #include "background.h"
+#include "dialog.h"
 #include "core/globals.h"
 #include "theme.h"
 #include "resource.h"
 #include "lang/lang.h"
+#include "settings.h"
 #include <commdlg.h>
-#include <uxtheme.h>
 #include <algorithm>
-
-static HBRUSH GetBackgroundDialogBrush()
-{
-    static HBRUSH brush = CreateSolidBrush(RGB(32, 32, 32));
-    return brush;
-}
-
-static HBRUSH GetBackgroundDialogEditBrush()
-{
-    static HBRUSH brush = CreateSolidBrush(RGB(45, 45, 45));
-    return brush;
-}
-
-static bool DrawBackgroundDialogButton(const DRAWITEMSTRUCT *dis)
-{
-    if (!IsDarkMode() || !dis || dis->CtlType != ODT_BUTTON)
-        return false;
-
-    COLORREF bgColor = (dis->itemState & ODS_SELECTED) ? RGB(70, 70, 70) : RGB(56, 56, 56);
-    COLORREF borderColor = RGB(95, 95, 95);
-    COLORREF textColor = (dis->itemState & ODS_DISABLED) ? RGB(140, 140, 140) : RGB(240, 240, 240);
-
-    HBRUSH bgBrush = CreateSolidBrush(bgColor);
-    FillRect(dis->hDC, &dis->rcItem, bgBrush);
-    DeleteObject(bgBrush);
-
-    HBRUSH borderBrush = CreateSolidBrush(borderColor);
-    FrameRect(dis->hDC, &dis->rcItem, borderBrush);
-    DeleteObject(borderBrush);
-
-    wchar_t text[64] = {};
-    GetWindowTextW(dis->hwndItem, text, 64);
-    RECT textRect = dis->rcItem;
-    SetBkMode(dis->hDC, TRANSPARENT);
-    SetTextColor(dis->hDC, textColor);
-    DrawTextW(dis->hDC, text, -1, &textRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-
-    if (dis->itemState & ODS_FOCUS)
-    {
-        RECT focusRect = dis->rcItem;
-        InflateRect(&focusRect, -4, -4);
-        DrawFocusRect(dis->hDC, &focusRect);
-    }
-    return true;
-}
-
-static void MakeBackgroundDialogButtonsOwnerDraw(HWND hDlg)
-{
-    if (!IsDarkMode())
-        return;
-    wchar_t cls[16] = {};
-    for (HWND h = GetWindow(hDlg, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-    {
-        if (GetClassNameW(h, cls, 16) > 0 && lstrcmpiW(cls, L"Button") == 0)
-        {
-            LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
-            SetWindowLongPtrW(h, GWL_STYLE, (style & ~BS_TYPEMASK) | BS_OWNERDRAW);
-            InvalidateRect(h, nullptr, TRUE);
-        }
-    }
-}
-
-static void ApplyBackgroundDialogDarkMode(HWND hDlg)
-{
-    if (!IsDarkMode())
-        return;
-    SetTitleBarDark(hDlg, TRUE);
-    SetWindowTheme(hDlg, L"DarkMode_Explorer", nullptr);
-    for (HWND h = GetWindow(hDlg, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-        SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
-    MakeBackgroundDialogButtonsOwnerDraw(hDlg);
-}
 
 void LoadBackgroundImage(const std::wstring &path)
 {
@@ -235,56 +164,13 @@ void UpdateBackgroundBitmap(HWND hwnd)
 void SetBackgroundPosition(BgPosition pos)
 {
     g_state.background.position = pos;
+    // By command ID, so the check marks don't depend on where the submenu sits.
+    // The IDM_VIEW_BG_POS_* IDs run in BgPosition order.
     HMENU hMenu = GetMenu(g_hwndMain);
-    HMENU hViewMenu = GetSubMenu(hMenu, 3);
-    HMENU hBgMenu = GetSubMenu(hViewMenu, 6);
-    HMENU hPosMenu = GetSubMenu(hBgMenu, 4);
-    for (int i = 0; i < 13; ++i)
-        CheckMenuItem(hPosMenu, i, MF_BYPOSITION | MF_UNCHECKED);
-    int idx = 0;
-    switch (pos)
-    {
-    case BgPosition::TopLeft:
-        idx = 0;
-        break;
-    case BgPosition::TopCenter:
-        idx = 1;
-        break;
-    case BgPosition::TopRight:
-        idx = 2;
-        break;
-    case BgPosition::CenterLeft:
-        idx = 4;
-        break;
-    case BgPosition::Center:
-        idx = 5;
-        break;
-    case BgPosition::CenterRight:
-        idx = 6;
-        break;
-    case BgPosition::BottomLeft:
-        idx = 8;
-        break;
-    case BgPosition::BottomCenter:
-        idx = 9;
-        break;
-    case BgPosition::BottomRight:
-        idx = 10;
-        break;
-    case BgPosition::Tile:
-        idx = 12;
-        break;
-    case BgPosition::Stretch:
-        idx = 13;
-        break;
-    case BgPosition::Fit:
-        idx = 14;
-        break;
-    case BgPosition::Fill:
-        idx = 15;
-        break;
-    }
-    CheckMenuItem(hPosMenu, idx, MF_BYPOSITION | MF_CHECKED);
+    const UINT checked = IDM_VIEW_BG_POS_TOPLEFT + static_cast<UINT>(pos);
+    for (UINT id = IDM_VIEW_BG_POS_TOPLEFT; id <= IDM_VIEW_BG_POS_FILL; ++id)
+        CheckMenuItem(hMenu, id, MF_BYCOMMAND | (id == checked ? MF_CHECKED : MF_UNCHECKED));
+    SaveSettings(SettingBackgroundPosition);
     if (g_bgBitmap)
     {
         DeleteObject(g_bgBitmap);
@@ -304,7 +190,10 @@ void ViewSelectBackground()
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
     if (GetOpenFileNameW(&ofn))
+    {
         LoadBackgroundImage(path);
+        SaveSettings(SettingBackgroundImage);
+    }
 }
 
 void ViewClearBackground()
@@ -322,6 +211,7 @@ void ViewClearBackground()
     g_state.background.enabled = false;
     g_state.background.imagePath.clear();
     InvalidateRect(g_hwndEditor, nullptr, TRUE);
+    SaveSettings(SettingBackgroundImage);
 }
 
 static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -336,31 +226,16 @@ static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARA
         SetDlgItemTextW(hDlg, IDOK, lang.dialogOK.c_str());
         SetDlgItemTextW(hDlg, IDCANCEL, lang.dialogCancel.c_str());
         SetDlgItemInt(hDlg, IDC_DLG_VALUE, g_state.background.opacity * 100 / 255, FALSE);
-        ApplyBackgroundDialogDarkMode(hDlg);
+        ApplyDialogDarkMode(hDlg);
         return TRUE;
     }
     case WM_CTLCOLOREDIT:
-        if (IsDarkMode())
-        {
-            HDC hdc = reinterpret_cast<HDC>(wParam);
-            SetTextColor(hdc, RGB(240, 240, 240));
-            SetBkColor(hdc, RGB(45, 45, 45));
-            return reinterpret_cast<INT_PTR>(GetBackgroundDialogEditBrush());
-        }
-        break;
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORBTN:
     case WM_CTLCOLORDLG:
-        if (IsDarkMode())
-        {
-            HDC hdc = reinterpret_cast<HDC>(wParam);
-            SetTextColor(hdc, RGB(240, 240, 240));
-            SetBkColor(hdc, RGB(32, 32, 32));
-            return reinterpret_cast<INT_PTR>(GetBackgroundDialogBrush());
-        }
-        break;
+        return HandleDialogDarkColors(msg, wParam);
     case WM_DRAWITEM:
-        if (DrawBackgroundDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam)))
+        if (DrawDarkDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam)))
             return TRUE;
         break;
     case WM_COMMAND:
@@ -370,6 +245,7 @@ static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARA
             val = (val < 0) ? 0 : (val > 100) ? 100
                                               : val;
             g_state.background.opacity = static_cast<BYTE>(val * 255 / 100);
+            SaveSettings(SettingBackgroundOpacity);
             EndDialog(hDlg, IDOK);
             return TRUE;
         }

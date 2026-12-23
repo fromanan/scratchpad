@@ -24,6 +24,7 @@
 #include <richedit.h>
 #include <windowsx.h>
 #include <algorithm>
+#include <cwctype>
 
 struct StreamCookie
 {
@@ -87,7 +88,30 @@ void SetEditorText(const std::wstring &text)
     SendMessageW(g_hwndEditor, EM_STREAMIN, SF_TEXT | SF_UNICODE, reinterpret_cast<LPARAM>(&es));
 }
 
-std::pair<int, int> GetCursorPos()
+LONG GetEditorTextLength()
+{
+    // 1200 is the UTF-16 code page; without GTL_USECRLF each paragraph mark counts as one character,
+    // which matches RichEdit's character positions.
+    GETTEXTLENGTHEX gtl = {GTL_NUMCHARS | GTL_PRECISE, 1200};
+    return static_cast<LONG>(SendMessageW(g_hwndEditor, EM_GETTEXTLENGTHEX, reinterpret_cast<WPARAM>(&gtl), 0));
+}
+
+std::wstring GetEditorTextRange(LONG cpMin, LONG cpMax)
+{
+    if (cpMax <= cpMin)
+        return std::wstring();
+    // EM_GETTEXTRANGE writes the characters and a terminating null, so the buffer needs one more slot.
+    std::wstring text(static_cast<size_t>(cpMax - cpMin) + 1, L'\0');
+    TEXTRANGEW tr = {};
+    tr.chrg.cpMin = cpMin;
+    tr.chrg.cpMax = cpMax;
+    tr.lpstrText = &text[0];
+    const LRESULT copied = SendMessageW(g_hwndEditor, EM_GETTEXTRANGE, 0, reinterpret_cast<LPARAM>(&tr));
+    text.resize((copied > 0) ? (std::min)(static_cast<size_t>(copied), text.size() - 1) : 0);
+    return text;
+}
+
+std::pair<int, int> GetCaretLineColumn()
 {
     DWORD start = 0, end = 0;
     SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&start), reinterpret_cast<LPARAM>(&end));
@@ -139,6 +163,10 @@ void ApplyWordWrap()
     SetFocus(g_hwndEditor);
 }
 
+// Ctrl+Backspace and Ctrl+Delete read the text near the caret in blocks of this many characters,
+// so a keypress never copies the whole document.
+static const LONG kWordScanChunk = 256;
+
 void DeleteWordBackward()
 {
     DWORD start = 0, end = 0;
@@ -148,14 +176,31 @@ void DeleteWordBackward()
         SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L""));
         return;
     }
-    if (start == 0)
+    // Skip the whitespace before the caret, then the word before that.
+    LONG pos = static_cast<LONG>(start);
+    bool inWord = false;
+    while (pos > 0)
+    {
+        const LONG from = (std::max)(0L, pos - kWordScanChunk);
+        const std::wstring text = GetEditorTextRange(from, pos);
+        if (static_cast<LONG>(text.size()) != pos - from)
+            break;
+        size_t i = text.size();
+        while (i > 0)
+        {
+            const bool space = iswspace(text[i - 1]) != 0;
+            if (!inWord && !space)
+                inWord = true;
+            if (inWord && space)
+                break;
+            --i;
+        }
+        pos = from + static_cast<LONG>(i);
+        if (i > 0)
+            break;
+    }
+    if (pos == static_cast<LONG>(start))
         return;
-    std::wstring text = GetEditorText();
-    size_t pos = start;
-    while (pos > 0 && iswspace(text[pos - 1]))
-        --pos;
-    while (pos > 0 && !iswspace(text[pos - 1]))
-        --pos;
     SendMessageW(g_hwndEditor, EM_SETSEL, pos, start);
     SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L""));
 }
@@ -169,13 +214,31 @@ void DeleteWordForward()
         SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L""));
         return;
     }
-    std::wstring text = GetEditorText();
-    size_t len = text.size();
-    size_t pos = start;
-    while (pos < len && !iswspace(text[pos]))
-        ++pos;
-    while (pos < len && iswspace(text[pos]))
-        ++pos;
+    // Skip the rest of the word after the caret, then the whitespace after it.
+    const LONG length = GetEditorTextLength();
+    LONG pos = static_cast<LONG>(start);
+    bool inSpace = false;
+    while (pos < length)
+    {
+        const std::wstring text = GetEditorTextRange(pos, (std::min)(length, pos + kWordScanChunk));
+        if (text.empty())
+            break;
+        size_t i = 0;
+        while (i < text.size())
+        {
+            const bool space = iswspace(text[i]) != 0;
+            if (!inSpace && space)
+                inSpace = true;
+            if (inSpace && !space)
+                break;
+            ++i;
+        }
+        pos += static_cast<LONG>(i);
+        if (i < text.size())
+            break;
+    }
+    if (pos == static_cast<LONG>(start))
+        return;
     SendMessageW(g_hwndEditor, EM_SETSEL, start, pos);
     SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L""));
 }
@@ -210,16 +273,6 @@ LRESULT CALLBACK EditorSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         }
         break;
     case WM_CHAR:
-        if (wParam == 3)
-            break;
-        if (wParam == 22)
-            break;
-        if (wParam == 24)
-            break;
-        if (wParam == 26)
-            break;
-        if (wParam == 25)
-            break;
         if (wParam == 127 || wParam == 8)
         {
             if (GetKeyState(VK_CONTROL) & 0x8000)

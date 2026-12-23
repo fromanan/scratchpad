@@ -126,7 +126,7 @@ void UpdateStatus()
         return;
     }
     ShowWindow(g_hwndStatus, SW_SHOW);
-    auto [line, col] = GetCursorPos();
+    auto [line, col] = GetCaretLineColumn();
     const auto &lang = GetLangStrings();
     wchar_t buf[256];
     swprintf(buf, sizeof(buf) / sizeof(wchar_t), L"%s%d%s%d ", lang.statusLn.c_str(), line, lang.statusCol.c_str(), col);

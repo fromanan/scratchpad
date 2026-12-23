@@ -67,6 +67,29 @@ cmake -B build -S .
 cmake --build build --config Release
 ```
 
+### Build options
+
+| Option                        | Default | Effect                                                                    |
+| ----------------------------- | ------- | ------------------------------------------------------------------------- |
+| `-DLEGACY_NOTEPAD_WERROR=ON`  | `OFF`   | Treat compiler warnings as errors with GCC/Clang (MSVC always uses `/WX`). |
+
+For example, with Ninja and MinGW:
+
+```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLEGACY_NOTEPAD_WERROR=ON
+cmake --build build
+```
+
+### Running the unit tests
+
+The unit tests are registered with CTest under the `unit` label. After building, run:
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure -L unit
+```
+
+`-C Release` selects the configuration for multi-config generators such as Visual Studio. Single-config generators (Ninja, Makefiles) ignore it.
+
 ## Architecture
 
 - **Entry**: `src/main.cpp` - window class, message loop, wiring modules.
@@ -114,6 +137,10 @@ Scratchpad writes verified recovery snapshots of unsaved changes to `%LOCALAPPDA
 Recovered documents preserve the source filename, encoding, and line endings. The first Save opens Save As. A successful Save removes that document's recovery snapshot.
 
 Each draft is `{id}.draft` (or `{id}.cleared` once set aside), with its window placement in `{id}.window`. Command lines Windows uses to restart a window: `--recover={id}` reopens one draft, `--window=left,top,right,bottom,show,flags ["path"]` reopens a window without a draft, and `--restore-session` (registered by earlier builds) reopens drafts no window holds and exits if there are none.
+
+## Closing and unsaved changes
+
+Closing a window with unsaved changes does not ask you to save. The edits are kept as a recovery draft and come back the next time you launch the app. You are only warned if the draft could not be written.
 
 ## License
 
