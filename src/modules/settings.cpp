@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "core/globals.h"
 #include "core/types.h"
+#include "ui.h"
 #include <windows.h>
 
 #define SETTINGS_KEY L"Software\\LegacyNotepad"
@@ -29,6 +30,7 @@
 #define WINDOW_Y_VALUE L"WindowY"
 #define WINDOW_WIDTH_VALUE L"WindowWidth"
 #define WINDOW_HEIGHT_VALUE L"WindowHeight"
+#define WINDOW_DPI_VALUE L"WindowDpi"
 #define MIN_FONT_SIZE 8
 #define MAX_FONT_SIZE 72
 
@@ -126,6 +128,7 @@ void SaveFontSettings()
 
 void LoadWindowSettings()
 {
+    UINT savedDpi = 0;
     HKEY hKey;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
     {
@@ -159,6 +162,11 @@ void LoadWindowSettings()
                 g_state.windowHeight = static_cast<int>(height);
             }
         }
+        DWORD dpi = 0;
+        size = sizeof(dpi);
+        if (RegQueryValueExW(hKey, WINDOW_DPI_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&dpi), &size) != ERROR_SUCCESS)
+            dpi = 0;
+        savedDpi = (dpi >= 48 && dpi <= 960) ? static_cast<UINT>(dpi) : 0;
 
         RegCloseKey(hKey);
     }
@@ -168,6 +176,18 @@ void LoadWindowSettings()
     {
         g_state.windowX = CW_USEDEFAULT;
         g_state.windowY = CW_USEDEFAULT;
+    }
+    // The size is saved in pixels. If that monitor's scaling has changed since (or the window now
+    // opens on another monitor), keep the same size in scaled terms. Sizes saved before the DPI was
+    // recorded are used as they are.
+    if (savedDpi && g_state.windowWidth > 0 && g_state.windowHeight > 0)
+    {
+        const UINT dpiNow = GetMonitorDpi(hMonitor ? hMonitor : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
+        if (dpiNow != savedDpi)
+        {
+            g_state.windowWidth = MulDiv(g_state.windowWidth, static_cast<int>(dpiNow), static_cast<int>(savedDpi));
+            g_state.windowHeight = MulDiv(g_state.windowHeight, static_cast<int>(dpiNow), static_cast<int>(savedDpi));
+        }
     }
 }
 
@@ -195,6 +215,11 @@ void SaveWindowSettings()
         RegSetValueExW(hKey, WINDOW_HEIGHT_VALUE, 0, REG_DWORD,
                        reinterpret_cast<const BYTE *>(&height),
                        sizeof(height));
+
+        DWORD dpi = static_cast<DWORD>(g_state.dpi);
+        RegSetValueExW(hKey, WINDOW_DPI_VALUE, 0, REG_DWORD,
+                       reinterpret_cast<const BYTE *>(&dpi),
+                       sizeof(dpi));
 
         RegCloseKey(hKey);
     }

@@ -96,11 +96,8 @@ LRESULT CALLBACK StatusSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             FillRect(hdc, &rc, hbr);
             if (!g_hbrStatusDark)
                 DeleteObject(hbr);
-            NONCLIENTMETRICSW ncm = {};
-            ncm.cbSize = sizeof(ncm);
-            SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
-            HFONT hFont = CreateFontIndirectW(&ncm.lfStatusFont);
-            HFONT hOldFont = reinterpret_cast<HFONT>(SelectObject(hdc, hFont));
+            HFONT hFont = reinterpret_cast<HFONT>(SendMessageW(hwnd, WM_GETFONT, 0, 0));
+            HFONT hOldFont = reinterpret_cast<HFONT>(SelectObject(hdc, hFont ? hFont : GetStockObject(DEFAULT_GUI_FONT)));
             SetBkMode(hdc, TRANSPARENT);
             SetTextColor(hdc, RGB(255, 255, 255));
             int parts[4];
@@ -116,7 +113,6 @@ LRESULT CALLBACK StatusSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 left = rcPart.right + 2;
             }
             SelectObject(hdc, hOldFont);
-            DeleteObject(hFont);
             EndPaint(hwnd, &ps);
             return 0;
         }

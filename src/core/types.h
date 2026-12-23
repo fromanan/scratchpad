@@ -129,8 +129,9 @@ struct AppState
     std::wstring customIconPath;
     int windowX = CW_USEDEFAULT;
     int windowY = CW_USEDEFAULT;
-    int windowWidth = 640;
-    int windowHeight = 480;
+    int windowWidth = 0;  // 0 until loaded from settings; main then uses a DPI-scaled default
+    int windowHeight = 0;
+    UINT dpi = 96;        // DPI of the monitor the main window is on
 };
 
 typedef BOOL(WINAPI *fnAllowDarkModeForWindow)(HWND hWnd, BOOL allow);

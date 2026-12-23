@@ -21,6 +21,95 @@
 #include <commctrl.h>
 #include <shlwapi.h>
 
+#ifdef __GNUC__
+#pragma GCC diagnostic ignored "-Wcast-function-type"
+#endif
+
+namespace
+{
+HFONT statusFont = nullptr;
+
+template <typename Function>
+Function LoadFunction(const wchar_t *module, const char *name)
+{
+    HMODULE handle = GetModuleHandleW(module);
+    if (!handle)
+        handle = LoadLibraryW(module);
+    return handle ? reinterpret_cast<Function>(GetProcAddress(handle, name)) : nullptr;
+}
+}
+
+UINT GetSystemDpi()
+{
+    using Fn = UINT(WINAPI *)();
+    static const auto getDpiForSystem = LoadFunction<Fn>(L"user32.dll", "GetDpiForSystem");
+    if (getDpiForSystem)
+        return getDpiForSystem();
+    HDC screen = GetDC(nullptr);
+    const int dpi = screen ? GetDeviceCaps(screen, LOGPIXELSY) : 0;
+    if (screen)
+        ReleaseDC(nullptr, screen);
+    return dpi > 0 ? static_cast<UINT>(dpi) : DefaultDpi;
+}
+
+UINT GetWindowDpi(HWND hwnd)
+{
+    using Fn = UINT(WINAPI *)(HWND);
+    static const auto getDpiForWindow = LoadFunction<Fn>(L"user32.dll", "GetDpiForWindow");
+    const UINT dpi = (getDpiForWindow && hwnd) ? getDpiForWindow(hwnd) : 0;
+    return dpi ? dpi : GetSystemDpi();
+}
+
+UINT GetMonitorDpi(HMONITOR monitor)
+{
+    using Fn = HRESULT(WINAPI *)(HMONITOR, int, UINT *, UINT *);
+    static const auto getDpiForMonitor = LoadFunction<Fn>(L"shcore.dll", "GetDpiForMonitor");
+    UINT x = 0, y = 0;
+    if (getDpiForMonitor && monitor && SUCCEEDED(getDpiForMonitor(monitor, 0 /* MDT_EFFECTIVE_DPI */, &x, &y)) && y)
+        return y;
+    return GetSystemDpi();
+}
+
+bool GetNonClientMetricsForDpi(NONCLIENTMETRICSW &ncm, UINT dpi)
+{
+    using Fn = BOOL(WINAPI *)(UINT, UINT, PVOID, UINT, UINT);
+    static const auto spiForDpi = LoadFunction<Fn>(L"user32.dll", "SystemParametersInfoForDpi");
+    ncm = {};
+    ncm.cbSize = sizeof(ncm);
+    if (spiForDpi && spiForDpi(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0, dpi))
+        return true;
+    ncm = {};
+    ncm.cbSize = sizeof(ncm);
+    if (!SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0))
+        return false;
+    // Older Windows reports these at the system DPI; scale the fonts to the requested one.
+    const UINT systemDpi = GetSystemDpi();
+    for (LOGFONTW *font : {&ncm.lfCaptionFont, &ncm.lfSmCaptionFont, &ncm.lfMenuFont, &ncm.lfStatusFont, &ncm.lfMessageFont})
+        font->lfHeight = MulDiv(font->lfHeight, static_cast<int>(dpi), static_cast<int>(systemDpi));
+    return true;
+}
+
+void ApplyStatusFont()
+{
+    NONCLIENTMETRICSW ncm;
+    if (!GetNonClientMetricsForDpi(ncm, g_state.dpi))
+        return;
+    HFONT font = CreateFontIndirectW(&ncm.lfStatusFont);
+    if (!font)
+        return;
+    SendMessageW(g_hwndStatus, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+    if (statusFont)
+        DeleteObject(statusFont);
+    statusFont = font;
+}
+
+void ReleaseStatusFont()
+{
+    if (statusFont)
+        DeleteObject(statusFont);
+    statusFont = nullptr;
+}
+
 void UpdateTitle()
 {
     const auto &lang = GetLangStrings();
@@ -62,7 +151,7 @@ void SetupStatusBarParts()
     {
         SIZE sz{};
         GetTextExtentPoint32W(hdc, s, static_cast<int>(wcslen(s)), &sz);
-        return sz.cx + 24;
+        return sz.cx + ScaleForDpi(24, g_state.dpi);
     };
     int wZoom = textW(L" 500% ");
     int wLE = textW(L" Windows (CRLF) ");

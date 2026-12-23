@@ -107,9 +107,7 @@ void ApplyFont()
     int size = g_state.fontSize * g_state.zoomLevel / 100;
     size = (size < 8) ? 8 : (size > 500) ? 500
                                          : size;
-    HDC hdc = GetDC(g_hwndMain);
-    int height = -MulDiv(size, GetDeviceCaps(hdc, LOGPIXELSY), 72);
-    ReleaseDC(g_hwndMain, hdc);
+    int height = -MulDiv(size, static_cast<int>(g_state.dpi), 72);
     EditorFormatGuard guard;
     g_state.hFont = CreateFontW(height, 0, 0, 0, g_state.fontWeight, g_state.fontItalic, g_state.fontUnderline, FALSE,
                                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,

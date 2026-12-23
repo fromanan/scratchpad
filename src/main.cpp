@@ -46,6 +46,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_CREATE:
     {
         g_hwndMain = hwnd;
+        g_state.dpi = GetWindowDpi(hwnd);
         DragAcceptFiles(hwnd, TRUE);
         const wchar_t *richEditClass = nullptr;
         HMODULE hRichEdit = nullptr;
@@ -79,6 +80,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         SendMessageW(g_hwndEditor, EM_EXLIMITTEXT, 0, static_cast<LPARAM>(-1));
         SendMessageW(g_hwndEditor, EM_SETEVENTMASK, 0, ENM_CHANGE | ENM_SELCHANGE);
         ApplyFont();
+        ApplyStatusFont();
         SetupStatusBarParts();
         UpdateMenuStrings();
         CheckMenuItem(GetMenu(g_hwndMain), IDM_VIEW_ALWAYSONTOP, g_state.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED);
@@ -128,9 +130,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             HBRUSH hbr = CreateSolidBrush(bgColor);
             FillRect(pUDMI->um.hdc, &pUDMI->dis.rcItem, hbr);
             DeleteObject(hbr);
-            NONCLIENTMETRICSW ncm = {};
-            ncm.cbSize = sizeof(ncm);
-            SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
+            NONCLIENTMETRICSW ncm;
+            GetNonClientMetricsForDpi(ncm, g_state.dpi);
             HFONT hFont = CreateFontIndirectW(&ncm.lfMenuFont);
             HFONT hOldFont = reinterpret_cast<HFONT>(SelectObject(pUDMI->um.hdc, hFont));
             SetBkMode(pUDMI->um.hdc, TRANSPARENT);
@@ -162,9 +163,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 FillRect(hdc, &rcMenuBar, g_hbrMenuDark ? g_hbrMenuDark : reinterpret_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
                 HMENU hMenu = GetMenu(hwnd);
                 int itemCount = GetMenuItemCount(hMenu);
-                NONCLIENTMETRICSW ncm = {};
-                ncm.cbSize = sizeof(ncm);
-                SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
+                NONCLIENTMETRICSW ncm;
+                GetNonClientMetricsForDpi(ncm, g_state.dpi);
                 HFONT hFont = CreateFontIndirectW(&ncm.lfMenuFont);
                 HFONT hOldFont = reinterpret_cast<HFONT>(SelectObject(hdc, hFont));
                 SetBkMode(hdc, TRANSPARENT);
@@ -192,6 +192,22 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             ReleaseDC(hwnd, hdc);
         }
         return result;
+    }
+    case WM_DPICHANGED:
+    {
+        // The window moved to a monitor with different scaling, or the scaling changed. Rebuild the
+        // fonts for the new DPI first, then take the size Windows suggests so the layout uses them.
+        g_state.dpi = HIWORD(wParam) ? HIWORD(wParam) : GetWindowDpi(hwnd);
+        ApplyFont();
+        ApplyStatusFont();
+        const RECT *suggested = reinterpret_cast<const RECT *>(lParam);
+        SetWindowPos(hwnd, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
+                     suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        ResizeControls();
+        UpdateStatus();
+        DrawMenuBar(hwnd);
+        InvalidateRect(hwnd, nullptr, TRUE);
+        return 0;
     }
     case WM_SETTINGCHANGE:
     {
@@ -530,6 +546,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             DestroyIcon(g_hCustomIcon);
             g_hCustomIcon = nullptr;
         }
+        ReleaseStatusFont();
         PostQuitMessage(0);
         return 0;
     case WM_MOUSEWHEEL:
@@ -585,6 +602,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdSh
     Gdiplus::GdiplusStartup(&g_gdiplusToken, &gdiplusStartupInput, nullptr);
     INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_BAR_CLASSES};
     InitCommonControlsEx(&icc);
+
+    if (g_state.windowWidth <= 0 || g_state.windowHeight <= 0)
+    {
+        // No saved size: use 640x480 at 100% scaling, scaled for the primary monitor.
+        const UINT dpi = GetMonitorDpi(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
+        g_state.windowWidth = ScaleForDpi(640, dpi);
+        g_state.windowHeight = ScaleForDpi(480, dpi);
+    }
 
     const auto &lang = GetLangStrings();
     std::wstring initialTitle = lang.untitled + L" - " + lang.appName;
