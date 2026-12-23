@@ -3,6 +3,7 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <cwchar>
@@ -252,11 +253,31 @@ std::wstring PlacementArgument(const WINDOWPLACEMENT &placement)
 
 bool ParsePlacement(const std::wstring &text, WINDOWPLACEMENT &placement)
 {
-    long left = 0, top = 0, right = 0, bottom = 0;
-    unsigned show = 0, flags = 0;
-    wchar_t extra = 0;
-    if (swscanf(text.c_str(), L"%ld,%ld,%ld,%ld,%u,%u%lc", &left, &top, &right, &bottom, &show, &flags, &extra) != 6 ||
-        right <= left || bottom <= top)
+    // "left,top,right,bottom,show,flags", with nothing after the last number.
+    long values[6] = {};
+    const wchar_t *p = text.c_str();
+    for (int i = 0; i < 6; ++i)
+    {
+        if (i > 0)
+        {
+            if (*p != L',')
+                return false;
+            ++p;
+        }
+        if (*p == L' ' || *p == L'\t' || *p == L'+' || (i >= 4 && *p == L'-'))
+            return false;
+        wchar_t *end = nullptr;
+        errno = 0;
+        values[i] = i < 4 ? wcstol(p, &end, 10) : static_cast<long>(wcstoul(p, &end, 10));
+        if (end == p || errno == ERANGE)
+            return false;
+        p = end;
+    }
+    if (*p != L'\0')
+        return false;
+    const long left = values[0], top = values[1], right = values[2], bottom = values[3];
+    const unsigned show = static_cast<unsigned>(values[4]), flags = static_cast<unsigned>(values[5]);
+    if (right <= left || bottom <= top)
         return false;
     placement = {};
     placement.length = sizeof(placement);
