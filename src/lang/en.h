@@ -2,104 +2,109 @@
 
 #include "lang.h"
 
-inline LangStrings g_langEN = {
-    L"Notepad",
-    L"Untitled",
+// Each string is assigned by name, so adding or reordering fields in LangStrings can't shift values.
+inline LangStrings g_langEN = []
+{
+    LangStrings s;
+    s.appName = L"Notepad";
+    s.untitled = L"Untitled";
 
-    L"&File",
-    L"&New\tCtrl+N",
-    L"&Open...\tCtrl+O",
-    L"&Save\tCtrl+S",
-    L"Save &As...\tCtrl+Shift+S",
-    L"&Print...\tCtrl+P",
-    L"Page Set&up...",
-    L"E&xit",
-    L"Recent Files",
+    s.menuFile = L"&File";
+    s.menuNew = L"&New\tCtrl+N";
+    s.menuOpen = L"&Open...\tCtrl+O";
+    s.menuSave = L"&Save\tCtrl+S";
+    s.menuSaveAs = L"Save &As...\tCtrl+Shift+S";
+    s.menuPrint = L"&Print...\tCtrl+P";
+    s.menuPageSetup = L"Page Set&up...";
+    s.menuExit = L"E&xit";
+    s.menuRecentFiles = L"Recent Files";
 
-    L"&Edit",
-    L"&Undo\tCtrl+Z",
-    L"&Redo\tCtrl+Y",
-    L"Cu&t\tCtrl+X",
-    L"&Copy\tCtrl+C",
-    L"&Paste\tCtrl+V",
-    L"De&lete\tDel",
-    L"&Find...\tCtrl+F",
-    L"Find &Next\tF3",
-    L"Find Pre&vious\tShift+F3",
-    L"&Replace...\tCtrl+H",
-    L"&Go To...\tCtrl+G",
-    L"Select &All\tCtrl+A",
-    L"Time/&Date\tF5",
+    s.menuEdit = L"&Edit";
+    s.menuUndo = L"&Undo\tCtrl+Z";
+    s.menuRedo = L"&Redo\tCtrl+Y";
+    s.menuCut = L"Cu&t\tCtrl+X";
+    s.menuCopy = L"&Copy\tCtrl+C";
+    s.menuPaste = L"&Paste\tCtrl+V";
+    s.menuDelete = L"De&lete\tDel";
+    s.menuFind = L"&Find...\tCtrl+F";
+    s.menuFindNext = L"Find &Next\tF3";
+    s.menuFindPrev = L"Find Pre&vious\tShift+F3";
+    s.menuReplace = L"&Replace...\tCtrl+H";
+    s.menuGoTo = L"&Go To...\tCtrl+G";
+    s.menuSelectAll = L"Select &All\tCtrl+A";
+    s.menuTimeDate = L"Time/&Date\tF5";
 
-    L"F&ormat",
-    L"&Word Wrap",
-    L"&Font...",
+    s.menuFormat = L"F&ormat";
+    s.menuWordWrap = L"&Word Wrap";
+    s.menuFont = L"&Font...";
 
-    L"&View",
-    L"Zoom &In\tCtrl+Plus",
-    L"Zoom &Out\tCtrl+Minus",
-    L"&Restore Default Zoom\tCtrl+0",
-    L"&Status Bar",
-    L"&Dark Mode",
-    L"&Background",
-    L"&Select Image...",
-    L"&Clear Background",
-    L"&Opacity...",
-    L"&Position",
-    L"Top Left",
-    L"Top Center",
-    L"Top Right",
-    L"Center Left",
-    L"Center",
-    L"Center Right",
-    L"Bottom Left",
-    L"Bottom Center",
-    L"Bottom Right",
-    L"Tile",
-    L"Stretch",
-    L"Fit",
-    L"Fill",
-    L"Window &Transparency...",
-    L"Always on &Top",
+    s.menuView = L"&View";
+    s.menuZoomIn = L"Zoom &In\tCtrl+Plus";
+    s.menuZoomOut = L"Zoom &Out\tCtrl+Minus";
+    s.menuZoomDefault = L"&Restore Default Zoom\tCtrl+0";
+    s.menuStatusBar = L"&Status Bar";
+    s.menuDarkMode = L"&Dark Mode";
+    s.menuBackground = L"&Background";
+    s.menuBgSelect = L"&Select Image...";
+    s.menuBgClear = L"&Clear Background";
+    s.menuBgOpacity = L"&Opacity...";
+    s.menuBgPosition = L"&Position";
+    s.menuBgPosTopLeft = L"Top Left";
+    s.menuBgPosTopCenter = L"Top Center";
+    s.menuBgPosTopRight = L"Top Right";
+    s.menuBgPosCenterLeft = L"Center Left";
+    s.menuBgPosCenter = L"Center";
+    s.menuBgPosCenterRight = L"Center Right";
+    s.menuBgPosBottomLeft = L"Bottom Left";
+    s.menuBgPosBottomCenter = L"Bottom Center";
+    s.menuBgPosBottomRight = L"Bottom Right";
+    s.menuBgPosTile = L"Tile";
+    s.menuBgPosStretch = L"Stretch";
+    s.menuBgPosFit = L"Fit";
+    s.menuBgPosFill = L"Fill";
+    s.menuTransparency = L"Window &Transparency...";
+    s.menuAlwaysOnTop = L"Always on &Top";
 
-    L"&Help",
-    L"&About Notepad",
-    L"&Check for Updates",
+    s.menuHelp = L"&Help";
+    s.menuAbout = L"&About Notepad";
+    s.menuCheckUpdates = L"&Check for Updates";
 
-    L"Find",
-    L"Find and Replace",
-    L"Go To Line",
-    L"Window Transparency",
-    L"Find:",
-    L"Replace:",
-    L"Find Next",
-    L"Replace",
-    L"Replace All",
-    L"Close",
-    L"Line number:",
-    L"OK",
-    L"Cancel",
-    L"Opacity (10-100%):",
-    L"Background Opacity",
-    L"Opacity (0-100%):",
+    s.dialogFind = L"Find";
+    s.dialogFindReplace = L"Find and Replace";
+    s.dialogGoTo = L"Go To Line";
+    s.dialogTransparency = L"Window Transparency";
+    s.dialogFindLabel = L"Find:";
+    s.dialogReplaceLabel = L"Replace:";
+    s.dialogFindNext = L"Find Next";
+    s.dialogReplace = L"Replace";
+    s.dialogReplaceAll = L"Replace All";
+    s.dialogClose = L"Close";
+    s.dialogLineNumber = L"Line number:";
+    s.dialogOK = L"OK";
+    s.dialogCancel = L"Cancel";
+    s.dialogOpacityLabel = L"Opacity (10-100%):";
+    s.dialogBgOpacity = L"Background Opacity";
+    s.dialogBgOpacityLabel = L"Opacity (0-100%):";
 
-    L"Cannot find \"",
-    L"Do you want to save changes to ",
-    L"Cannot open file.",
-    L"Cannot save file.",
-    L"This document contains characters that cannot be saved in ANSI. They will be replaced with \"?\".\n\nSave as UTF-8 instead?",
-    L"Error",
-    L"Legacy Notepad v1.2.0\n\nA fast, lightweight text editor.\n\nBuilt with C++ and Win32 API.\n", //\nModify by 0x2o.net",
+    s.msgCannotFind = L"Cannot find \"";
+    s.msgSaveChanges = L"Do you want to save changes to ";
+    s.msgCannotOpenFile = L"Cannot open file.";
+    s.msgCannotSaveFile = L"Cannot save file.";
+    s.msgAnsiDataLoss = L"This document contains characters that cannot be saved in ANSI. They will be replaced with \"?\".\n\nSave as UTF-8 instead?";
+    s.msgError = L"Error";
+    s.msgAbout = L"Legacy Notepad v1.2.0\n\nA fast, lightweight text editor.\n\nBuilt with C++ and Win32 API.\n"; //\nModify by 0x2o.net",
 
-    L" Ln ",
-    L", Col ",
+    s.statusLn = L" Ln ";
+    s.statusCol = L", Col ";
 
-    L"UTF-8",
-    L"UTF-8 with BOM",
-    L"UTF-16 LE",
-    L"UTF-16 BE",
-    L"ANSI",
+    s.encodingUTF8 = L"UTF-8";
+    s.encodingUTF8BOM = L"UTF-8 with BOM";
+    s.encodingUTF16LE = L"UTF-16 LE";
+    s.encodingUTF16BE = L"UTF-16 BE";
+    s.encodingANSI = L"ANSI";
 
-    L"Windows (CRLF)",
-    L"Unix (LF)",
-    L"Macintosh (CR)"};
+    s.lineEndingCRLF = L"Windows (CRLF)";
+    s.lineEndingLF = L"Unix (LF)";
+    s.lineEndingCR = L"Macintosh (CR)";
+    return s;
+}();
