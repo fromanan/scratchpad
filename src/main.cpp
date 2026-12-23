@@ -79,16 +79,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         g_origStatusProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(g_hwndStatus, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(StatusSubclassProc)));
         SendMessageW(g_hwndEditor, EM_EXLIMITTEXT, 0, static_cast<LPARAM>(-1));
         SendMessageW(g_hwndEditor, EM_SETEVENTMASK, 0, ENM_CHANGE | ENM_SELCHANGE);
-        ApplyFont();
         ApplyStatusFont();
         SetupStatusBarParts();
         UpdateMenuStrings();
-        CheckMenuItem(GetMenu(g_hwndMain), IDM_VIEW_ALWAYSONTOP, g_state.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED);
-        if (g_state.alwaysOnTop)
-            SetWindowPos(g_hwndMain, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        // After UpdateMenuStrings, which clears the menu check marks.
+        ApplySavedSettings();
         UpdateTitle();
         UpdateStatus();
-        ApplyTheme();
         SetFocus(g_hwndEditor);
         return 0;
     }
@@ -582,7 +579,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdSh
             setProcDPI(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
 
-    LoadFontSettings();
+    LoadSettings();
     LoadWindowSettings();
 
     WNDCLASSEXW wc = {};

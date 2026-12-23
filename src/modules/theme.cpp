@@ -21,6 +21,7 @@
 #include "core/types.h"
 #include "core/globals.h"
 #include "resource.h"
+#include "settings.h"
 
 bool SetTitleBarDark(HWND hwnd, BOOL dark)
 {
@@ -201,4 +202,5 @@ void ToggleDarkMode()
 {
     g_state.theme = IsDarkMode() ? Theme::Light : Theme::Dark;
     ApplyTheme();
+    SaveSettings(SettingTheme);
 }

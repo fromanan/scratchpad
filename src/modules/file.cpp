@@ -20,6 +20,7 @@
 #include "editor.h"
 #include "ui.h"
 #include "resource.h"
+#include "settings.h"
 #include <shlwapi.h>
 #include <algorithm>
 
@@ -376,12 +377,15 @@ bool SaveToPath(const std::wstring &path)
 
 void AddRecentFile(const std::wstring &path)
 {
+    // Start from the saved list so files opened in other windows are kept.
+    LoadSettings(SettingRecentFiles);
     auto it = std::find(g_state.recentFiles.begin(), g_state.recentFiles.end(), path);
     if (it != g_state.recentFiles.end())
         g_state.recentFiles.erase(it);
     g_state.recentFiles.push_front(path);
     while (g_state.recentFiles.size() > MAX_RECENT_FILES)
         g_state.recentFiles.pop_back();
+    SaveSettings(SettingRecentFiles);
     UpdateRecentFilesMenu();
 }
 

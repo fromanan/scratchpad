@@ -144,6 +144,7 @@ static INT_PTR CALLBACK TransparencyDlgProc(HWND hDlg, UINT msg, WPARAM wParam, 
             g_state.windowOpacity = static_cast<BYTE>(val * 255 / 100);
             SetWindowLongW(g_hwndMain, GWL_EXSTYLE, GetWindowLongW(g_hwndMain, GWL_EXSTYLE) | WS_EX_LAYERED);
             SetLayeredWindowAttributes(g_hwndMain, 0, g_state.windowOpacity, LWA_ALPHA);
+            SaveSettings(SettingWindowOpacity);
             EndDialog(hDlg, IDOK);
             return TRUE;
         }
@@ -463,7 +464,7 @@ void FormatFont()
         g_state.fontSize = MulDiv(-lf.lfHeight, 72, GetDeviceCaps(hdc2, LOGPIXELSY));
         ReleaseDC(g_hwndMain, hdc2);
         ApplyFont();
-        SaveFontSettings();
+        SaveSettings(SettingFont);
     }
 }
 
