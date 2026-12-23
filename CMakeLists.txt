@@ -61,6 +61,13 @@ target_link_libraries(legacy-notepad PRIVATE
     uxtheme
 )
 
+# The application manifest (src/app.manifest) is embedded by src/notepad.rc as
+# resource #1. Stop the MSVC linker from generating and embedding a second one.
+set_property(SOURCE src/notepad.rc APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/src/app.manifest)
+if(MSVC)
+    target_link_options(legacy-notepad PRIVATE /MANIFEST:NO)
+endif()
+
 if(NOT MSVC)
     target_link_options(legacy-notepad PRIVATE -mwindows -municode)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
