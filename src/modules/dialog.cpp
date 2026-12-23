@@ -20,13 +20,12 @@
 #include "theme.h"
 #include "settings.h"
 #include "lang/lang.h"
+#include "resource.h"
 #include <commdlg.h>
 #include <richedit.h>
 #include <uxtheme.h>
 #include <algorithm>
 #include <cwctype>
-
-static HWND g_transparencyEdit = nullptr;
 
 static HBRUSH GetDialogBackgroundBrush()
 {
@@ -126,25 +125,31 @@ static INT_PTR CALLBACK TransparencyDlgProc(HWND hDlg, UINT msg, WPARAM wParam, 
     switch (msg)
     {
     case WM_INITDIALOG:
+    {
+        const auto &lang = GetLangStrings();
+        SetWindowTextW(hDlg, lang.dialogTransparency.c_str());
+        SetDlgItemTextW(hDlg, IDC_DLG_VALUE_LABEL, lang.dialogOpacityLabel.c_str());
+        SetDlgItemTextW(hDlg, IDOK, lang.dialogOK.c_str());
+        SetDlgItemTextW(hDlg, IDCANCEL, lang.dialogCancel.c_str());
+        SetDlgItemInt(hDlg, IDC_DLG_VALUE, g_state.windowOpacity * 100 / 255, FALSE);
         ApplyDialogDarkMode(hDlg);
         return TRUE;
+    }
     case WM_COMMAND:
         if (LOWORD(wParam) == IDOK)
         {
-            wchar_t buf[32] = {};
-            GetWindowTextW(g_transparencyEdit, buf, 32);
-            int val = _wtoi(buf);
+            int val = static_cast<int>(GetDlgItemInt(hDlg, IDC_DLG_VALUE, nullptr, FALSE));
             val = (val < 10) ? 10 : (val > 100) ? 100
                                                 : val;
             g_state.windowOpacity = static_cast<BYTE>(val * 255 / 100);
             SetWindowLongW(g_hwndMain, GWL_EXSTYLE, GetWindowLongW(g_hwndMain, GWL_EXSTYLE) | WS_EX_LAYERED);
             SetLayeredWindowAttributes(g_hwndMain, 0, g_state.windowOpacity, LWA_ALPHA);
-            CloseModalDialog(hDlg);
+            EndDialog(hDlg, IDOK);
             return TRUE;
         }
         if (LOWORD(wParam) == IDCANCEL)
         {
-            CloseModalDialog(hDlg);
+            EndDialog(hDlg, IDCANCEL);
             return TRUE;
         }
         break;
@@ -152,49 +157,13 @@ static INT_PTR CALLBACK TransparencyDlgProc(HWND hDlg, UINT msg, WPARAM wParam, 
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORBTN:
     case WM_CTLCOLORDLG:
-    {
-        INT_PTR colorResult = HandleDialogDarkColors(msg, wParam);
-        if (colorResult)
-            return colorResult;
-        break;
-    }
+        return HandleDialogDarkColors(msg, wParam);
     case WM_DRAWITEM:
         if (DrawDarkDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam)))
             return TRUE;
         break;
-    case WM_CLOSE:
-        CloseModalDialog(hDlg);
-        return TRUE;
     }
     return FALSE;
-}
-
-void CloseModalDialog(HWND hDlg)
-{
-    EnableWindow(g_hwndMain, TRUE);
-    DestroyWindow(hDlg);
-}
-
-void RunModalDialog(HWND hDlg)
-{
-    EnableWindow(g_hwndMain, FALSE);
-    MSG msg{};
-    BOOL got = TRUE;
-    while (IsWindow(hDlg) && (got = GetMessageW(&msg, nullptr, 0, 0)) > 0)
-    {
-        if (!IsDialogMessageW(hDlg, &msg))
-        {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-    }
-    EnableWindow(g_hwndMain, TRUE);
-    if (IsWindow(hDlg))
-        DestroyWindow(hDlg);
-    if (got == 0)
-        PostQuitMessage(static_cast<int>(msg.wParam));
-    SetForegroundWindow(g_hwndMain);
-    SetFocus(g_hwndEditor);
 }
 
 void DoFind(bool forward)
@@ -234,40 +203,52 @@ void DoFind(bool forward)
     }
 }
 
+static std::wstring GetDlgItemString(HWND hDlg, int id)
+{
+    HWND item = GetDlgItem(hDlg, id);
+    std::wstring text(static_cast<size_t>(GetWindowTextLengthW(item)), L'\0');
+    if (!text.empty())
+        GetWindowTextW(item, &text[0], static_cast<int>(text.size()) + 1);
+    return text;
+}
+
 INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg)
     {
     case WM_INITDIALOG:
+    {
+        const auto &lang = GetLangStrings();
+        const bool replace = GetDlgItem(hDlg, IDC_DLG_REPLACE_TEXT) != nullptr;
+        SetWindowTextW(hDlg, (replace ? lang.dialogFindReplace : lang.dialogFind).c_str());
+        SetDlgItemTextW(hDlg, IDC_DLG_FIND_LABEL, lang.dialogFindLabel.c_str());
+        SetDlgItemTextW(hDlg, IDC_DLG_FIND_TEXT, g_state.findText.c_str());
+        SetDlgItemTextW(hDlg, IDOK, lang.dialogFindNext.c_str());
+        SetDlgItemTextW(hDlg, IDCANCEL, lang.dialogClose.c_str());
+        if (replace)
+        {
+            SetDlgItemTextW(hDlg, IDC_DLG_REPLACE_LABEL, lang.dialogReplaceLabel.c_str());
+            SetDlgItemTextW(hDlg, IDC_DLG_REPLACE_TEXT, g_state.replaceText.c_str());
+            SetDlgItemTextW(hDlg, IDC_DLG_REPLACE, lang.dialogReplace.c_str());
+            SetDlgItemTextW(hDlg, IDC_DLG_REPLACE_ALL, lang.dialogReplaceAll.c_str());
+        }
         ApplyDialogDarkMode(hDlg);
-        SetWindowTextW(GetDlgItem(hDlg, 1001), g_state.findText.c_str());
-        if (GetDlgItem(hDlg, 1002))
-            SetWindowTextW(GetDlgItem(hDlg, 1002), g_state.replaceText.c_str());
-        InvalidateRect(hDlg, nullptr, FALSE);
         return TRUE;
+    }
     case WM_COMMAND:
         switch (LOWORD(wParam))
         {
-        case 1:
-        {
-            wchar_t buf[256] = {0};
-            GetWindowTextW(GetDlgItem(hDlg, 1001), buf, 256);
-            g_state.findText = buf;
+        case IDOK:
+            g_state.findText = GetDlgItemString(hDlg, IDC_DLG_FIND_TEXT);
             DoFind(true);
             return TRUE;
-        }
-        case 2:
+        case IDCANCEL:
             DestroyWindow(hDlg);
-            g_hwndFindDlg = nullptr;
-            SetFocus(g_hwndEditor);
             return TRUE;
-        case 3:
+        case IDC_DLG_REPLACE:
         {
-            wchar_t buf[256] = {0};
-            GetWindowTextW(GetDlgItem(hDlg, 1001), buf, 256);
-            g_state.findText = buf;
-            GetWindowTextW(GetDlgItem(hDlg, 1002), buf, 256);
-            g_state.replaceText = buf;
+            g_state.findText = GetDlgItemString(hDlg, IDC_DLG_FIND_TEXT);
+            g_state.replaceText = GetDlgItemString(hDlg, IDC_DLG_REPLACE_TEXT);
             if (g_state.findText.empty())
                 return TRUE;
             DWORD start = 0, end = 0;
@@ -285,13 +266,10 @@ INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
             DoFind(true);
             return TRUE;
         }
-        case 4:
+        case IDC_DLG_REPLACE_ALL:
         {
-            wchar_t buf[256] = {0};
-            GetWindowTextW(GetDlgItem(hDlg, 1001), buf, 256);
-            g_state.findText = buf;
-            GetWindowTextW(GetDlgItem(hDlg, 1002), buf, 256);
-            g_state.replaceText = buf;
+            g_state.findText = GetDlgItemString(hDlg, IDC_DLG_FIND_TEXT);
+            g_state.replaceText = GetDlgItemString(hDlg, IDC_DLG_REPLACE_TEXT);
             if (g_state.findText.empty())
                 return TRUE;
             std::wstring text = GetEditorText();
@@ -323,68 +301,39 @@ INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
         }
         }
         break;
-    case WM_PAINT:
-    {
-        PAINTSTRUCT ps;
-        HDC hdc = BeginPaint(hDlg, &ps);
-        HBRUSH hBrush = IsDarkMode() ? GetDialogBackgroundBrush() : CreateSolidBrush(GetSysColor(COLOR_BTNFACE));
-        FillRect(hdc, &ps.rcPaint, hBrush);
-        if (!IsDarkMode())
-            DeleteObject(hBrush);
-        EndPaint(hDlg, &ps);
-        return FALSE;
-    }
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORBTN:
     case WM_CTLCOLORDLG:
-    {
-        INT_PTR colorResult = HandleDialogDarkColors(msg, wParam);
-        if (colorResult)
-            return colorResult;
-        return reinterpret_cast<INT_PTR>(GetSysColorBrush(COLOR_BTNFACE));
-    }
+        return HandleDialogDarkColors(msg, wParam);
     case WM_DRAWITEM:
         if (DrawDarkDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam)))
             return TRUE;
         break;
-    case WM_CLOSE:
-        DestroyWindow(hDlg);
-        g_hwndFindDlg = nullptr;
-        SetFocus(g_hwndEditor);
-        return TRUE;
     case WM_DESTROY:
-        g_hwndFindDlg = nullptr;
-        return TRUE;
+        if (g_hwndFindDlg == hDlg)
+            g_hwndFindDlg = nullptr;
+        SetFocus(g_hwndEditor);
+        break;
     }
-    return DefDlgProcW(hDlg, msg, wParam, lParam);
+    return FALSE;
 }
 
-void EditFind()
+static void OpenFindDialog(int templateId)
 {
     if (g_hwndFindDlg)
     {
         SetFocus(g_hwndFindDlg);
         return;
     }
-    const auto &lang = GetLangStrings();
-    g_hwndFindDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, L"#32770", lang.dialogFind.c_str(),
-                                    WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 100, 100, 420, 120,
-                                    g_hwndMain, nullptr, GetModuleHandleW(nullptr), nullptr);
+    g_hwndFindDlg = CreateDialogParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(templateId), g_hwndMain, FindDlgProc, 0);
     if (g_hwndFindDlg)
-    {
-        HFONT hFont = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        CreateWindowExW(0, L"STATIC", lang.dialogFindLabel.c_str(), WS_CHILD | WS_VISIBLE, 10, 12, 45, 16, g_hwndFindDlg, nullptr, nullptr, nullptr);
-        CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", g_state.findText.c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 60, 10, 230, 20, g_hwndFindDlg, reinterpret_cast<HMENU>(1001), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogFindNext.c_str(), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 300, 10, 100, 22, g_hwndFindDlg, reinterpret_cast<HMENU>(1), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogClose.c_str(), WS_CHILD | WS_VISIBLE, 300, 38, 100, 22, g_hwndFindDlg, reinterpret_cast<HMENU>(2), nullptr, nullptr);
-        for (HWND h = GetWindow(g_hwndFindDlg, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-            SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-        SetWindowLongPtrW(g_hwndFindDlg, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(FindDlgProc));
-        ApplyDialogDarkMode(g_hwndFindDlg);
-        InvalidateRect(g_hwndFindDlg, nullptr, FALSE);
-        UpdateWindow(g_hwndFindDlg);
-    }
+        ShowWindow(g_hwndFindDlg, SW_SHOW);
+}
+
+void EditFind()
+{
+    OpenFindDialog(IDD_FIND);
 }
 
 void EditFindNext()
@@ -401,33 +350,7 @@ void EditFindPrev()
 
 void EditReplace()
 {
-    if (g_hwndFindDlg)
-    {
-        SetFocus(g_hwndFindDlg);
-        return;
-    }
-    const auto &lang = GetLangStrings();
-    g_hwndFindDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, L"#32770", lang.dialogFindReplace.c_str(),
-                                    WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 100, 100, 420, 175,
-                                    g_hwndMain, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (g_hwndFindDlg)
-    {
-        HFONT hFont = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        CreateWindowExW(0, L"STATIC", lang.dialogFindLabel.c_str(), WS_CHILD | WS_VISIBLE, 10, 12, 45, 16, g_hwndFindDlg, nullptr, nullptr, nullptr);
-        CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", g_state.findText.c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 60, 10, 230, 20, g_hwndFindDlg, reinterpret_cast<HMENU>(1001), nullptr, nullptr);
-        CreateWindowExW(0, L"STATIC", lang.dialogReplaceLabel.c_str(), WS_CHILD | WS_VISIBLE, 10, 40, 50, 16, g_hwndFindDlg, nullptr, nullptr, nullptr);
-        CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", g_state.replaceText.c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 60, 38, 230, 20, g_hwndFindDlg, reinterpret_cast<HMENU>(1002), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogFindNext.c_str(), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 300, 10, 100, 22, g_hwndFindDlg, reinterpret_cast<HMENU>(1), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogReplace.c_str(), WS_CHILD | WS_VISIBLE, 300, 38, 100, 22, g_hwndFindDlg, reinterpret_cast<HMENU>(3), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogReplaceAll.c_str(), WS_CHILD | WS_VISIBLE, 300, 66, 100, 22, g_hwndFindDlg, reinterpret_cast<HMENU>(4), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogClose.c_str(), WS_CHILD | WS_VISIBLE, 300, 94, 100, 22, g_hwndFindDlg, reinterpret_cast<HMENU>(2), nullptr, nullptr);
-        for (HWND h = GetWindow(g_hwndFindDlg, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-            SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-        SetWindowLongPtrW(g_hwndFindDlg, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(FindDlgProc));
-        ApplyDialogDarkMode(g_hwndFindDlg);
-        InvalidateRect(g_hwndFindDlg, nullptr, FALSE);
-        UpdateWindow(g_hwndFindDlg);
-    }
+    OpenFindDialog(IDD_REPLACE);
 }
 
 INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -435,18 +358,24 @@ INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
     switch (msg)
     {
     case WM_INITDIALOG:
+    {
+        const auto &lang = GetLangStrings();
+        SetWindowTextW(hDlg, lang.dialogGoTo.c_str());
+        SetDlgItemTextW(hDlg, IDC_DLG_VALUE_LABEL, lang.dialogLineNumber.c_str());
+        SetDlgItemTextW(hDlg, IDOK, lang.dialogOK.c_str());
+        SetDlgItemTextW(hDlg, IDCANCEL, lang.dialogCancel.c_str());
+        DWORD start = 0;
+        SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&start), 0);
+        const LRESULT curLine = SendMessageW(g_hwndEditor, EM_EXLINEFROMCHAR, 0, start) + 1;
+        SetDlgItemInt(hDlg, IDC_DLG_VALUE, static_cast<UINT>(curLine), FALSE);
         ApplyDialogDarkMode(hDlg);
         return TRUE;
+    }
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORBTN:
     case WM_CTLCOLORDLG:
-    {
-        INT_PTR colorResult = HandleDialogDarkColors(msg, wParam);
-        if (colorResult)
-            return colorResult;
-        break;
-    }
+        return HandleDialogDarkColors(msg, wParam);
     case WM_DRAWITEM:
         if (DrawDarkDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam)))
             return TRUE;
@@ -454,9 +383,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_COMMAND:
         if (LOWORD(wParam) == IDOK)
         {
-            wchar_t buf[32];
-            GetWindowTextW(GetDlgItem(hDlg, 1001), buf, 32);
-            int line = _wtoi(buf);
+            const int line = static_cast<int>(GetDlgItemInt(hDlg, IDC_DLG_VALUE, nullptr, FALSE));
             if (line > 0)
             {
                 LRESULT charIndex = SendMessageW(g_hwndEditor, EM_LINEINDEX, static_cast<WPARAM>(line) - 1, 0);
@@ -464,7 +391,6 @@ INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
                 {
                     SendMessageW(g_hwndEditor, EM_SETSEL, charIndex, charIndex);
                     SendMessageW(g_hwndEditor, EM_SCROLLCARET, 0, 0);
-                    SetFocus(g_hwndEditor);
                     DestroyWindow(hDlg);
                 }
                 else
@@ -481,16 +407,13 @@ INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
             return TRUE;
         }
         break;
-    case WM_CLOSE:
-        DestroyWindow(hDlg);
-        return TRUE;
     case WM_DESTROY:
         if (g_hwndGotoDlg == hDlg)
             g_hwndGotoDlg = nullptr;
         SetFocus(g_hwndEditor);
         break;
     }
-    return DefDlgProcW(hDlg, msg, wParam, lParam);
+    return FALSE;
 }
 
 void EditGoto()
@@ -500,35 +423,9 @@ void EditGoto()
         SetFocus(g_hwndGotoDlg);
         return;
     }
-    const auto &lang = GetLangStrings();
-    HWND hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, L"#32770", lang.dialogGoTo.c_str(),
-                                WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 100, 100, 250, 140,
-                                g_hwndMain, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (hDlg)
-    {
-        HFONT hFont = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        CreateWindowExW(0, L"STATIC", lang.dialogLineNumber.c_str(), WS_CHILD | WS_VISIBLE, 15, 15, 100, 16, hDlg, nullptr, nullptr, nullptr);
-
-        DWORD start = 0;
-        SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&start), 0);
-        int curLine = (int)SendMessageW(g_hwndEditor, EM_EXLINEFROMCHAR, 0, start) + 1;
-        wchar_t buf[32];
-        wsprintfW(buf, L"%d", curLine);
-
-        HWND hEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", buf, WS_CHILD | WS_VISIBLE | ES_NUMBER | ES_AUTOHSCROLL, 15, 35, 210, 22, hDlg, reinterpret_cast<HMENU>(1001), nullptr, nullptr);
-        SendMessageW(hEdit, EM_SETSEL, 0, -1);
-
-        CreateWindowExW(0, L"BUTTON", lang.dialogOK.c_str(), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 60, 70, 80, 25, hDlg, reinterpret_cast<HMENU>(IDOK), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogCancel.c_str(), WS_CHILD | WS_VISIBLE, 145, 70, 80, 25, hDlg, reinterpret_cast<HMENU>(IDCANCEL), nullptr, nullptr);
-
-        for (HWND h = GetWindow(hDlg, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-            SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-        SetWindowLongPtrW(hDlg, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(GotoDlgProc));
-        ApplyDialogDarkMode(hDlg);
-        g_hwndGotoDlg = hDlg;
-        SetFocus(hEdit);
-    }
+    g_hwndGotoDlg = CreateDialogParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_GOTO), g_hwndMain, GotoDlgProc, 0);
+    if (g_hwndGotoDlg)
+        ShowWindow(g_hwndGotoDlg, SW_SHOW);
 }
 
 void FormatFont()
@@ -572,28 +469,8 @@ void FormatFont()
 
 void ViewTransparency()
 {
-    const auto &lang = GetLangStrings();
-    int pct = g_state.windowOpacity * 100 / 255;
-    wchar_t buf[32];
-    wsprintfW(buf, L"%d", pct);
-    HWND hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, L"#32770", lang.dialogTransparency.c_str(),
-                                WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 300, 300, 280, 110,
-                                g_hwndMain, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (hDlg)
-    {
-        HFONT hFont = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        CreateWindowExW(0, L"STATIC", lang.dialogOpacityLabel.c_str(), WS_CHILD | WS_VISIBLE, 10, 18, 110, 20, hDlg, nullptr, nullptr, nullptr);
-        HWND hEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", buf, WS_CHILD | WS_VISIBLE | ES_NUMBER, 125, 15, 60, 22, hDlg, reinterpret_cast<HMENU>(1001), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogOK.c_str(), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 50, 50, 70, 26, hDlg, reinterpret_cast<HMENU>(IDOK), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", lang.dialogCancel.c_str(), WS_CHILD | WS_VISIBLE, 130, 50, 70, 26, hDlg, reinterpret_cast<HMENU>(IDCANCEL), nullptr, nullptr);
-        for (HWND h = GetWindow(hDlg, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-            SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-        g_transparencyEdit = hEdit;
-        SetWindowLongPtrW(hDlg, DWLP_DLGPROC, reinterpret_cast<LONG_PTR>(TransparencyDlgProc));
-        TransparencyDlgProc(hDlg, WM_INITDIALOG, 0, 0);
-        RunModalDialog(hDlg);
-        g_transparencyEdit = nullptr;
-    }
+    DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_TRANSPARENCY), g_hwndMain, TransparencyDlgProc, 0);
+    SetFocus(g_hwndEditor);
 }
 
 void HelpAbout()

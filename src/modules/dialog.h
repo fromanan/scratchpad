@@ -25,6 +25,4 @@ void EditGoto();
 void FormatFont();
 void ViewTransparency();
 void HelpAbout();
-void RunModalDialog(HWND hDlg);
-void CloseModalDialog(HWND hDlg);
 INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam);

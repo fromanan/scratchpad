@@ -16,7 +16,6 @@
 #include "background.h"
 #include "core/globals.h"
 #include "theme.h"
-#include "dialog.h"
 #include "resource.h"
 #include <commdlg.h>
 #include <uxtheme.h>
@@ -326,27 +325,12 @@ void ViewClearBackground()
 
 static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 {
-    static HWND hEdit = nullptr;
     switch (msg)
     {
     case WM_INITDIALOG:
-    {
+        SetDlgItemInt(hDlg, IDC_DLG_VALUE, g_state.background.opacity * 100 / 255, FALSE);
         ApplyBackgroundDialogDarkMode(hDlg);
-        HFONT hFont = reinterpret_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        CreateWindowExW(0, L"STATIC", L"Opacity (0-100%):", WS_CHILD | WS_VISIBLE, 10, 15, 110, 20, hDlg, nullptr, nullptr, nullptr);
-        hEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_NUMBER, 125, 12, 60, 22, hDlg, reinterpret_cast<HMENU>(1001), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", L"OK", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 55, 50, 70, 26, hDlg, reinterpret_cast<HMENU>(IDOK), nullptr, nullptr);
-        CreateWindowExW(0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE, 135, 50, 70, 26, hDlg, reinterpret_cast<HMENU>(IDCANCEL), nullptr, nullptr);
-        for (HWND h = GetWindow(hDlg, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
-            SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-        int pct = g_state.background.opacity * 100 / 255;
-        wchar_t buf[32];
-        wsprintfW(buf, L"%d", pct);
-        SetWindowTextW(hEdit, buf);
-        SendMessageW(hEdit, EM_SETSEL, 0, -1);
-        SetFocus(hEdit);
-        return FALSE;
-    }
+        return TRUE;
     case WM_CTLCOLOREDIT:
         if (IsDarkMode())
         {
@@ -374,43 +358,36 @@ static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARA
     case WM_COMMAND:
         if (LOWORD(wParam) == IDOK)
         {
-            wchar_t buf[32];
-            GetWindowTextW(hEdit, buf, 32);
-            int val = _wtoi(buf);
+            int val = static_cast<int>(GetDlgItemInt(hDlg, IDC_DLG_VALUE, nullptr, FALSE));
             val = (val < 0) ? 0 : (val > 100) ? 100
                                               : val;
             g_state.background.opacity = static_cast<BYTE>(val * 255 / 100);
-            CloseModalDialog(hDlg);
+            EndDialog(hDlg, IDOK);
             return TRUE;
         }
         if (LOWORD(wParam) == IDCANCEL)
         {
-            CloseModalDialog(hDlg);
+            EndDialog(hDlg, IDCANCEL);
             return TRUE;
         }
         break;
-    case WM_CLOSE:
-        CloseModalDialog(hDlg);
-        return TRUE;
     }
     return FALSE;
 }
 
 void ViewBackgroundOpacity()
 {
-    HWND hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, L"#32770", L"Background Opacity",
-                                WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 300, 300, 270, 120,
-                                g_hwndMain, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (!hDlg)
+    if (DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_BG_OPACITY), g_hwndMain,
+                        OpacityDlgProc, 0) != IDOK)
+    {
+        SetFocus(g_hwndEditor);
         return;
-    SetWindowLongPtrW(hDlg, DWLP_DLGPROC, reinterpret_cast<LONG_PTR>(OpacityDlgProc));
-    OpacityDlgProc(hDlg, WM_INITDIALOG, 0, 0);
-    RunModalDialog(hDlg);
+    }
     if (g_bgBitmap)
     {
         DeleteObject(g_bgBitmap);
         g_bgBitmap = nullptr;
     }
     InvalidateRect(g_hwndEditor, nullptr, TRUE);
-    SetForegroundWindow(g_hwndMain);
+    SetFocus(g_hwndEditor);
 }
