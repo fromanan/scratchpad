@@ -40,5 +40,14 @@ void LoadSettings(unsigned groups = SettingAll);
 void SaveSettings(unsigned groups = SettingAll);
 // Applies the loaded preferences to the main window and its controls. Call once from WM_CREATE.
 void ApplySavedSettings();
+// Reads the saved size, position and maximized state for a new window into g_state.
 void LoadWindowSettings();
+// Saves the main window's restored size and position, and whether it is maximized. A minimized
+// window keeps the maximized state saved before.
 void SaveWindowSettings();
+// Whether the last window closed maximized. Valid after LoadWindowSettings.
+bool SavedWindowMaximized();
+// The show command for a new window: SW_SHOWMAXIMIZED when the last window closed maximized and
+// nCmdShow is a plain show request, otherwise nCmdShow. Pass the result to ShowLaunchWindow, which
+// only uses it for windows without their own placement.
+int NewWindowShowCommand(int nCmdShow);

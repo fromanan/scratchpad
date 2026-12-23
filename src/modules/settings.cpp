@@ -40,6 +40,7 @@
 #define WINDOW_WIDTH_VALUE L"WindowWidth"
 #define WINDOW_HEIGHT_VALUE L"WindowHeight"
 #define WINDOW_DPI_VALUE L"WindowDpi"
+#define WINDOW_MAXIMIZED_VALUE L"WindowMaximized"
 #define WORD_WRAP_VALUE L"WordWrap"
 #define ZOOM_LEVEL_VALUE L"ZoomLevel"
 #define STATUS_BAR_VALUE L"StatusBar"
@@ -339,6 +340,9 @@ void ApplySavedSettings()
         SaveSettings(SettingCustomIcon);
 }
 
+// Whether the last window to close was maximized, as read by LoadWindowSettings.
+static bool s_savedMaximized = false;
+
 void LoadWindowSettings()
 {
     UINT savedDpi = 0;
@@ -380,6 +384,10 @@ void LoadWindowSettings()
         if (RegQueryValueExW(hKey, WINDOW_DPI_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&dpi), &size) != ERROR_SUCCESS)
             dpi = 0;
         savedDpi = (dpi >= 48 && dpi <= 960) ? static_cast<UINT>(dpi) : 0;
+        DWORD maximized = 0;
+        size = sizeof(maximized);
+        if (RegQueryValueExW(hKey, WINDOW_MAXIMIZED_VALUE, nullptr, nullptr, reinterpret_cast<LPBYTE>(&maximized), &size) == ERROR_SUCCESS)
+            s_savedMaximized = maximized == 1;
 
         RegCloseKey(hKey);
     }
@@ -404,8 +412,38 @@ void LoadWindowSettings()
     }
 }
 
+bool SavedWindowMaximized()
+{
+    return s_savedMaximized;
+}
+
+int NewWindowShowCommand(int nCmdShow)
+{
+    // Only a plain "show" request gives way to the saved state. A shortcut or caller that asks for
+    // minimized, maximized or no activation is more specific and keeps its choice.
+    if (s_savedMaximized && (nCmdShow == SW_SHOWNORMAL || nCmdShow == SW_SHOW || nCmdShow == SW_SHOWDEFAULT))
+        return SW_SHOWMAXIMIZED;
+    return nCmdShow;
+}
+
 void SaveWindowSettings()
 {
+    // Save the restored rectangle, not the maximized or minimized one, so the next window opens at
+    // a usable size. A minimized window saves no maximized state and keeps the previous one.
+    int maximized = -1;
+    WINDOWPLACEMENT wp = {};
+    wp.length = sizeof(wp);
+    if (g_hwndMain && IsWindow(g_hwndMain) && GetWindowPlacement(g_hwndMain, &wp))
+    {
+        const RECT rect = wp.rcNormalPosition;
+        g_state.windowX = rect.left;
+        g_state.windowY = rect.top;
+        g_state.windowWidth = rect.right - rect.left;
+        g_state.windowHeight = rect.bottom - rect.top;
+        if (!IsIconic(g_hwndMain))
+            maximized = IsZoomed(g_hwndMain) ? 1 : 0;
+    }
+
     HKEY hKey;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, nullptr, 0, KEY_WRITE, nullptr, &hKey, nullptr) == ERROR_SUCCESS)
     {
@@ -433,6 +471,14 @@ void SaveWindowSettings()
         RegSetValueExW(hKey, WINDOW_DPI_VALUE, 0, REG_DWORD,
                        reinterpret_cast<const BYTE *>(&dpi),
                        sizeof(dpi));
+
+        if (maximized >= 0)
+        {
+            DWORD value = static_cast<DWORD>(maximized);
+            RegSetValueExW(hKey, WINDOW_MAXIMIZED_VALUE, 0, REG_DWORD,
+                           reinterpret_cast<const BYTE *>(&value),
+                           sizeof(value));
+        }
 
         RegCloseKey(hKey);
     }
