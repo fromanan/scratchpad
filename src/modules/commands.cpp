@@ -50,7 +50,7 @@ static HICON LoadCustomIcon(const wchar_t *path)
 
 bool ConfirmDiscard()
 {
-    if (!g_state.modified)
+    if (!g_state.modified || (g_state.filePath.empty() && GetEditorText().empty()))
         return true;
 
     const auto &lang = GetLangStrings();

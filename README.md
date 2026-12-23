@@ -103,9 +103,17 @@ CMakeLists.txt
 
 ## Draft recovery
 
-Scratchpad writes verified recovery snapshots to `%LOCALAPPDATA%\Scratchpad\Recovery` on a background worker. While you type, it takes a new snapshot about once a second when the worker is free. Closing a window or signing out flushes the latest edits. After a crash, any edits since the last completed snapshot can be lost.
+Scratchpad writes verified recovery snapshots of unsaved changes to `%LOCALAPPDATA%\Scratchpad\Recovery` on a background worker. While you type, it takes a new snapshot about once a second when the worker is free. After a crash, any edits since the last completed snapshot can be lost.
 
-Opening Scratchpad without a file restores unsaved drafts in separate windows. Scratchpad also registers for Windows application restart. To recover a discarded draft, choose **File → Recover Draft**. Recovered documents preserve the source filename, encoding, and line endings. The first Save opens Save As. A successful Save removes that document’s recovery snapshot. Discarded drafts stay available in the recovery folder.
+**Restarts.** Each window registers with Windows application restart, so after a crash, a hang, an update, or a restart with **Settings → Accounts → Sign-in options → Automatically save my restartable apps** turned on, Windows reopens every window as it was: a window with unsaved changes comes back with its draft, a window showing a saved file reopens that file, and an empty window reopens empty. Each window returns to its position and size, still maximized or minimized if it was; a position on a monitor that is gone moves onto a connected one. Windows reopened this way do not take the focus. When Windows signs out, restarts, or an installer closes Scratchpad, it backs up the latest edits without asking. If unsaved changes cannot be backed up, Scratchpad holds up the restart and Windows shows why.
+
+**Closing.** Closing a window with unsaved changes asks whether to save them. Choosing **No** sets the draft aside: it no longer reopens, but stays in **File → Recover Draft**, labeled "(closed)", for 3 days (the newest 20 are kept). **File → New** and **File → Open** set the current draft aside the same way. An emptied untitled document is not kept.
+
+**Startup.** Opening Scratchpad without a file restores drafts that no window holds, such as those left by a crash or power loss: this window takes the newest, each other one opens in its own window, where its window last was. Opening a file also reopens those drafts in their own windows. Startup deletes expired closed drafts and files left behind by interrupted writes; a draft that would reopen is never deleted, however old. A draft that cannot be read is reported and kept.
+
+Recovered documents preserve the source filename, encoding, and line endings. The first Save opens Save As. A successful Save removes that document's recovery snapshot.
+
+Each draft is `{id}.draft` (or `{id}.cleared` once set aside), with its window placement in `{id}.window`. Command lines Windows uses to restart a window: `--recover={id}` reopens one draft, `--window=left,top,right,bottom,show,flags ["path"]` reopens a window without a draft, and `--restore-session` (registered by earlier builds) reopens drafts no window holds and exits if there are none.
 
 ## License
 

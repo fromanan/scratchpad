@@ -495,19 +495,29 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         }
         break;
     case WM_QUERYENDSESSION:
-        return FlushRecovery();
+        return QueryEndSession(hwnd);
     case WM_ENDSESSION:
-        if (wParam)
-            FlushRecovery();
+        EndSession(hwnd, wParam != 0);
+        // Restart Manager (an installer or update) asks the app itself to close; the draft stays.
+        if (wParam && (lParam & ENDSESSION_CLOSEAPP))
+            DestroyWindow(hwnd);
         return 0;
     case WM_CLOSE:
         if (g_state.closing)
             return 0;
         g_state.closing = true;
-        if (FlushRecovery() ||
-            MessageBoxW(hwnd, L"The draft could not be saved for recovery. Close anyway?",
-                        L"Scratchpad", MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) == IDYES)
+        if (SessionEnding())
+        {
+            // Signing out or restarting: keep the draft so the window comes back with it.
+            FlushRecovery();
             DestroyWindow(hwnd);
+        }
+        else if (ConfirmDiscard())
+        {
+            // Closing on purpose: the draft no longer reopens, but stays in Recover Draft.
+            CloseRecovery();
+            DestroyWindow(hwnd);
+        }
         else
             g_state.closing = false;
         return 0;
@@ -623,23 +633,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdSh
         return 1;
     }
 
-    const std::wstring argument = lpCmdLine ? lpCmdLine : L"";
-    if (!StartRecovery(argument))
+    const LaunchPlan launch = StartRecovery(lpCmdLine ? lpCmdLine : L"");
+    if (launch.quit)
     {
         DestroyWindow(g_hwndMain);
         Gdiplus::GdiplusShutdown(g_gdiplusToken);
         return 0;
     }
-    ShowWindow(g_hwndMain, nCmdShow);
-    UpdateWindow(g_hwndMain);
-
-    if (!argument.empty() && argument != L"--restore-session" && argument.compare(0, 10, L"--recover=") != 0)
-    {
-        std::wstring path = argument;
-        if (path.front() == L'"' && path.back() == L'"')
-            path = path.substr(1, path.size() - 2);
-        LoadFile(path);
-    }
+    ShowLaunchWindow(g_hwndMain, launch, nCmdShow);
+    if (!launch.path.empty())
+        LoadFile(launch.path);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0))
