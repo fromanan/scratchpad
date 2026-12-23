@@ -300,6 +300,8 @@ INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
         SetDlgItemTextW(hDlg, IDOK, lang.dialogFindNext.c_str());
         SetDlgItemTextW(hDlg, IDCANCEL, lang.dialogClose.c_str());
         SetDlgItemTextW(hDlg, IDC_DLG_MATCH_CASE, lang.dialogMatchCase.c_str());
+        // Another window may have changed it since this one started.
+        LoadSettings(SettingMatchCase);
         CheckDlgButton(hDlg, IDC_DLG_MATCH_CASE, g_state.matchCase ? BST_CHECKED : BST_UNCHECKED);
         // Lift the edit controls' default limit (32,767 characters) on what can be typed.
         SendDlgItemMessageW(hDlg, IDC_DLG_FIND_TEXT, EM_SETLIMITTEXT, 0, 0);
@@ -326,7 +328,10 @@ INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
             return TRUE;
         case IDC_DLG_MATCH_CASE:
             if (HIWORD(wParam) == BN_CLICKED)
+            {
                 g_state.matchCase = IsDlgButtonChecked(hDlg, IDC_DLG_MATCH_CASE) == BST_CHECKED;
+                SaveSettings(SettingMatchCase);
+            }
             return TRUE;
         case IDC_DLG_REPLACE:
             g_state.findText = GetDlgItemString(hDlg, IDC_DLG_FIND_TEXT);

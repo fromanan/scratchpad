@@ -44,6 +44,7 @@
 #define WINDOW_DPI_VALUE L"WindowDpi"
 #define WINDOW_MAXIMIZED_VALUE L"WindowMaximized"
 #define WORD_WRAP_VALUE L"WordWrap"
+#define MATCH_CASE_VALUE L"MatchCase"
 #define ZOOM_LEVEL_VALUE L"ZoomLevel"
 #define STATUS_BAR_VALUE L"StatusBar"
 #define THEME_VALUE L"Theme"
@@ -189,6 +190,11 @@ void LoadSettings(unsigned groups)
         if (ReadBool(hKey, WORD_WRAP_VALUE, flag))
             g_state.wordWrap = flag;
     }
+    if (groups & SettingMatchCase)
+    {
+        if (ReadBool(hKey, MATCH_CASE_VALUE, flag))
+            g_state.matchCase = flag;
+    }
     if (groups & SettingZoom)
     {
         if (ReadDword(hKey, ZOOM_LEVEL_VALUE, value) && value >= ZOOM_MIN && value <= ZOOM_MAX)
@@ -271,6 +277,8 @@ void SaveSettings(unsigned groups)
         WriteBool(hKey, ALWAYS_ON_TOP_VALUE, g_state.alwaysOnTop);
     if (groups & SettingWordWrap)
         WriteBool(hKey, WORD_WRAP_VALUE, g_state.wordWrap);
+    if (groups & SettingMatchCase)
+        WriteBool(hKey, MATCH_CASE_VALUE, g_state.matchCase);
     if (groups & SettingZoom)
         WriteDword(hKey, ZOOM_LEVEL_VALUE, static_cast<DWORD>(g_state.zoomLevel));
     if (groups & SettingStatusBar)
@@ -463,7 +471,22 @@ void SaveWindowSettings()
     wp.length = sizeof(wp);
     if (g_hwndMain && IsWindow(g_hwndMain) && GetWindowPlacement(g_hwndMain, &wp))
     {
-        const RECT rect = wp.rcNormalPosition;
+        // rcNormalPosition is in workspace coordinates, measured from the work area, but
+        // CreateWindowExW takes screen coordinates: with a taskbar on the top or left, saving it as
+        // it is moves every new window by the taskbar's size. A normal window's rectangle is read
+        // in screen coordinates directly; otherwise the restored one is shifted onto the screen.
+        RECT rect = wp.rcNormalPosition;
+        if (!IsIconic(g_hwndMain) && !IsZoomed(g_hwndMain))
+        {
+            GetWindowRect(g_hwndMain, &rect);
+        }
+        else
+        {
+            MONITORINFO mi = {};
+            mi.cbSize = sizeof(mi);
+            if (GetMonitorInfoW(MonitorFromWindow(g_hwndMain, MONITOR_DEFAULTTONEAREST), &mi))
+                OffsetRect(&rect, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+        }
         g_state.windowX = rect.left;
         g_state.windowY = rect.top;
         g_state.windowWidth = rect.right - rect.left;

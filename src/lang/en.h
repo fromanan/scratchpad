@@ -75,8 +75,8 @@ inline LangStrings g_langEN = []
     s.menuIconReset = L"&Reset to Default";
 
     s.menuHelp = L"&Help";
-    s.menuAbout = L"&About Notepad";
-    s.menuCheckUpdates = L"&Check for Updates";
+    s.menuAbout = L"&About Scratchpad";
+    s.menuCheckUpdates = L"Check for &Updates";
 
     s.dialogFind = L"Find";
     s.dialogFindReplace = L"Find and Replace";

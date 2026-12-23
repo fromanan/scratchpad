@@ -31,7 +31,8 @@ enum SettingsGroup : unsigned
     SettingBackgroundOpacity = 1u << 9,
     SettingWindowOpacity = 1u << 10,
     SettingCustomIcon = 1u << 11,
-    SettingAll = (1u << 12) - 1
+    SettingMatchCase = 1u << 12,
+    SettingAll = (1u << 13) - 1
 };
 
 // Reads the given groups into g_state, ignoring missing or invalid values.

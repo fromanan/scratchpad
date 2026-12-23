@@ -284,28 +284,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             return reinterpret_cast<LRESULT>(g_hbrStatusDark ? g_hbrStatusDark : GetStockObject(BLACK_BRUSH));
         }
         break;
-    case WM_DRAWITEM:
-    {
-        LPDRAWITEMSTRUCT pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(lParam);
-        if (pDIS->hwndItem == g_hwndStatus && IsDarkMode())
+    case WM_INITMENUPOPUP:
+        // Another window may have opened files since: show the saved list, not this window's copy.
+        if (reinterpret_cast<HMENU>(wParam) == GetSubMenu(GetMenu(hwnd), 0))
         {
-            HBRUSH hbr = g_hbrStatusDark ? g_hbrStatusDark : CreateSolidBrush(RGB(45, 45, 45));
-            FillRect(pDIS->hDC, &pDIS->rcItem, hbr);
-            if (!g_hbrStatusDark)
-                DeleteObject(hbr);
-            SetBkMode(pDIS->hDC, TRANSPARENT);
-            SetTextColor(pDIS->hDC, RGB(255, 255, 255));
-            int part = static_cast<int>(pDIS->itemID);
-            if (part >= 0 && part < 4)
-            {
-                RECT rc = pDIS->rcItem;
-                rc.left += 4;
-                DrawTextW(pDIS->hDC, g_statusTexts[part].c_str(), -1, &rc, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
-            }
-            return TRUE;
+            const auto shown = g_state.recentFiles;
+            LoadSettings(SettingRecentFiles);
+            if (g_state.recentFiles != shown)
+                UpdateRecentFilesMenu();
         }
-        break;
-    }
+        return 0;
     case WM_COMMAND:
     {
         WORD cmd = LOWORD(wParam);
@@ -489,32 +477,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_NOTIFY:
     {
         NMHDR *pnmh = reinterpret_cast<NMHDR *>(lParam);
-        if (pnmh->hwndFrom == g_hwndStatus && pnmh->code == NM_CUSTOMDRAW)
-        {
-            if (IsDarkMode())
-            {
-                LPNMCUSTOMDRAW lpnmcd = reinterpret_cast<LPNMCUSTOMDRAW>(lParam);
-                if (lpnmcd->dwDrawStage == CDDS_PREPAINT)
-                    return CDRF_NOTIFYITEMDRAW;
-                if (lpnmcd->dwDrawStage == CDDS_ITEMPREPAINT)
-                {
-                    HBRUSH hbr = g_hbrStatusDark ? g_hbrStatusDark : CreateSolidBrush(RGB(45, 45, 45));
-                    FillRect(lpnmcd->hdc, &lpnmcd->rc, hbr);
-                    if (!g_hbrStatusDark && hbr)
-                        DeleteObject(hbr);
-                    SetBkMode(lpnmcd->hdc, TRANSPARENT);
-                    SetBkColor(lpnmcd->hdc, RGB(45, 45, 45));
-                    SetTextColor(lpnmcd->hdc, RGB(255, 255, 255));
-                    wchar_t buf[256] = {};
-                    int part = static_cast<int>(lpnmcd->dwItemSpec);
-                    SendMessageW(g_hwndStatus, SB_GETTEXTW, part, reinterpret_cast<LPARAM>(buf));
-                    RECT rc = lpnmcd->rc;
-                    rc.left += 6;
-                    DrawTextW(lpnmcd->hdc, buf, -1, &rc, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
-                    return CDRF_SKIPDEFAULT;
-                }
-            }
-        }
+        // The status bar sends no custom-draw notifications; StatusSubclassProc paints it in dark mode.
         if (pnmh->hwndFrom == g_hwndEditor && pnmh->code == EN_SELCHANGE)
         {
             UpdateStatus();
@@ -558,19 +521,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_DESTROY:
         KillTimer(hwnd, RecoveryTimer);
         ForgetWindow(hwnd);
-        {
-            WINDOWPLACEMENT wp = {};
-            wp.length = sizeof(WINDOWPLACEMENT);
-            if (GetWindowPlacement(hwnd, &wp))
-            {
-                RECT rect = wp.rcNormalPosition;
-                g_state.windowX = rect.left;
-                g_state.windowY = rect.top;
-                g_state.windowWidth = rect.right - rect.left;
-                g_state.windowHeight = rect.bottom - rect.top;
-            }
-            SaveWindowSettings();
-        }
+        // Reads the window's own placement, so the size it was closed at opens the next window.
+        SaveWindowSettings();
         if (g_state.hFont)
         {
             DeleteObject(g_state.hFont);
