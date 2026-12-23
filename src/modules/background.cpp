@@ -164,56 +164,12 @@ void UpdateBackgroundBitmap(HWND hwnd)
 void SetBackgroundPosition(BgPosition pos)
 {
     g_state.background.position = pos;
+    // By command ID, so the check marks don't depend on where the submenu sits.
+    // The IDM_VIEW_BG_POS_* IDs run in BgPosition order.
     HMENU hMenu = GetMenu(g_hwndMain);
-    HMENU hViewMenu = GetSubMenu(hMenu, 3);
-    HMENU hBgMenu = GetSubMenu(hViewMenu, 6);
-    HMENU hPosMenu = GetSubMenu(hBgMenu, 4);
-    for (int i = 0; i < 13; ++i)
-        CheckMenuItem(hPosMenu, i, MF_BYPOSITION | MF_UNCHECKED);
-    int idx = 0;
-    switch (pos)
-    {
-    case BgPosition::TopLeft:
-        idx = 0;
-        break;
-    case BgPosition::TopCenter:
-        idx = 1;
-        break;
-    case BgPosition::TopRight:
-        idx = 2;
-        break;
-    case BgPosition::CenterLeft:
-        idx = 4;
-        break;
-    case BgPosition::Center:
-        idx = 5;
-        break;
-    case BgPosition::CenterRight:
-        idx = 6;
-        break;
-    case BgPosition::BottomLeft:
-        idx = 8;
-        break;
-    case BgPosition::BottomCenter:
-        idx = 9;
-        break;
-    case BgPosition::BottomRight:
-        idx = 10;
-        break;
-    case BgPosition::Tile:
-        idx = 12;
-        break;
-    case BgPosition::Stretch:
-        idx = 13;
-        break;
-    case BgPosition::Fit:
-        idx = 14;
-        break;
-    case BgPosition::Fill:
-        idx = 15;
-        break;
-    }
-    CheckMenuItem(hPosMenu, idx, MF_BYPOSITION | MF_CHECKED);
+    const UINT checked = IDM_VIEW_BG_POS_TOPLEFT + static_cast<UINT>(pos);
+    for (UINT id = IDM_VIEW_BG_POS_TOPLEFT; id <= IDM_VIEW_BG_POS_FILL; ++id)
+        CheckMenuItem(hMenu, id, MF_BYCOMMAND | (id == checked ? MF_CHECKED : MF_UNCHECKED));
     SaveSettings(SettingBackgroundPosition);
     if (g_bgBitmap)
     {
