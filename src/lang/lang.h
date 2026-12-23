@@ -23,6 +23,7 @@ struct LangStrings
     std::wstring menuPageSetup;
     std::wstring menuExit;
     std::wstring menuRecentFiles;
+    std::wstring menuRecoverDraft;
 
     std::wstring menuEdit;
     std::wstring menuUndo;
@@ -69,6 +70,9 @@ struct LangStrings
     std::wstring menuBgPosFill;
     std::wstring menuTransparency;
     std::wstring menuAlwaysOnTop;
+    std::wstring menuIcon;
+    std::wstring menuIconChange;
+    std::wstring menuIconReset;
 
     std::wstring menuHelp;
     std::wstring menuAbout;
@@ -91,17 +95,33 @@ struct LangStrings
     std::wstring dialogBgOpacity;
     std::wstring dialogBgOpacityLabel;
     std::wstring dialogMatchCase;
+    std::wstring dialogRecoverDraft;
+    std::wstring dialogRecover;
 
     std::wstring msgCannotFindFormat;
     std::wstring msgLineBeyondTotal;
     std::wstring msgSaveChangesFormat;
     std::wstring msgCannotOpenFile;
     std::wstring msgCannotSaveFile;
+    std::wstring msgCannotSaveKeptPreviousFormat;
     std::wstring msgAnsiDataLoss;
     std::wstring msgError;
     std::wstring msgAbout;
     std::wstring msgCannotPrint;
     std::wstring msgCannotLoadIcon;
+    std::wstring msgCannotLoadRichEdit;
+
+    std::wstring recoveryEntryFormat;
+    std::wstring recoveryEntryClosed;
+    std::wstring msgRecoveryDraftInUse;
+    std::wstring msgRecoveryDraftUnreadable;
+    std::wstring msgRecoveryCannotReopen;
+    std::wstring msgRecoverySomeUnreadable;
+    std::wstring msgRecoveryNoFolder;
+    std::wstring msgRecoveryCannotSetAside;
+    std::wstring msgRecoveryCannotRemove;
+    std::wstring msgRecoveryNoDrafts;
+    std::wstring recoveryShutdownReason;
 
     std::wstring filterText;
     std::wstring filterImages;

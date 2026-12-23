@@ -558,7 +558,8 @@ bool Restore(const std::wstring &id, bool cleared, bool replace)
     if (!claim)
     {
         if (replace)
-            MessageBoxW(g_hwndMain, L"The selected draft is in use.", GetLangStrings().appName.c_str(), MB_ICONINFORMATION);
+            MessageBoxW(g_hwndMain, GetLangStrings().msgRecoveryDraftInUse.c_str(), GetLangStrings().appName.c_str(),
+                        MB_ICONINFORMATION);
         return false;
     }
     Snapshot snapshot{};
@@ -566,7 +567,7 @@ bool Restore(const std::wstring &id, bool cleared, bool replace)
     {
         Release(claim);
         if (replace)
-            MessageBoxW(g_hwndMain, L"The selected draft could not be read. Its file was kept.", GetLangStrings().appName.c_str(),
+            MessageBoxW(g_hwndMain, GetLangStrings().msgRecoveryDraftUnreadable.c_str(), GetLangStrings().appName.c_str(),
                         MB_ICONERROR);
         return false;
     }
@@ -580,7 +581,8 @@ bool Restore(const std::wstring &id, bool cleared, bool replace)
     {
         needsWrite = g_state.modified;
         Release(claim);
-        MessageBoxW(g_hwndMain, L"The selected draft could not be reopened.", GetLangStrings().appName.c_str(), MB_ICONERROR);
+        MessageBoxW(g_hwndMain, GetLangStrings().msgRecoveryCannotReopen.c_str(), GetLangStrings().appName.c_str(),
+                    MB_ICONERROR);
         return false;
     }
     activeId = id;
@@ -637,7 +639,7 @@ bool ReopenDrafts(bool adopt, LaunchPlan &plan)
         OpenRecoveryWindow(entry.id);
     }
     if (unreadable)
-        plan.warning = L"Some drafts could not be read. Their files were kept in the recovery folder.";
+        plan.warning = GetLangStrings().msgRecoverySomeUnreadable;
     return adopted;
 }
 
@@ -662,6 +664,10 @@ INT_PTR CALLBACK RecoveryDialog(HWND dialog, UINT message, WPARAM wParam, LPARAM
 {
     if (message == WM_INITDIALOG)
     {
+        const auto &lang = GetLangStrings();
+        SetWindowTextW(dialog, lang.dialogRecoverDraft.c_str());
+        SetDlgItemTextW(dialog, IDOK, lang.dialogRecover.c_str());
+        SetDlgItemTextW(dialog, IDCANCEL, lang.dialogCancel.c_str());
         const auto &entries = *reinterpret_cast<const std::vector<Entry> *>(lParam);
         for (size_t index = 0; index < entries.size(); ++index)
         {
@@ -674,10 +680,9 @@ INT_PTR CALLBACK RecoveryDialog(HWND dialog, UINT message, WPARAM wParam, LPARAM
                 GetDateFormatW(LOCALE_USER_DEFAULT, DATE_SHORTDATE, &local, nullptr, date, ARRAYSIZE(date));
                 GetTimeFormatW(LOCALE_USER_DEFAULT, 0, &local, nullptr, time, ARRAYSIZE(time));
             }
-            std::wstring label = std::wstring(date) + L" " + time + L"   " +
-                                 (entry.original.empty() ? L"Untitled" : PathFindFileNameW(entry.original.c_str()));
-            if (entry.cleared)
-                label += L" (closed)";
+            const std::wstring name = entry.original.empty() ? lang.untitled : PathFindFileNameW(entry.original.c_str());
+            std::wstring label = FormatLang(lang.recoveryEntryFormat,
+                                            {date, time, name, entry.cleared ? lang.recoveryEntryClosed : L""});
             if (!entry.preview.empty())
                 label += L"   " + entry.preview;
             const LRESULT row = SendDlgItemMessageW(dialog, IDC_RECOVERY_LIST, LB_ADDSTRING, 0,
@@ -733,7 +738,7 @@ LaunchPlan StartRecovery(const std::wstring &argument)
             directory = path;
     }
     if (directory.empty())
-        plan.warning = L"Could not create the recovery folder. Unsaved changes cannot be backed up automatically.";
+        plan.warning = GetLangStrings().msgRecoveryNoFolder;
     SetTimer(g_hwndMain, RecoveryTimer, 1000, nullptr);
 
     const std::wstring recover = L"--recover=", window = L"--window=";
@@ -839,7 +844,8 @@ bool DiscardRecovery()
         return true;
     if (!SetAside())
     {
-        MessageBoxW(g_hwndMain, L"The draft could not be moved to recovery.", GetLangStrings().appName.c_str(), MB_ICONERROR);
+        MessageBoxW(g_hwndMain, GetLangStrings().msgRecoveryCannotSetAside.c_str(), GetLangStrings().appName.c_str(),
+                    MB_ICONERROR);
         return false;
     }
     return true;
@@ -860,7 +866,7 @@ void RetireRecovery()
     ReleaseActive();
     if (!removed)
     {
-        MessageBoxW(g_hwndMain, L"The document was saved, but its recovery snapshot could not be removed.",
+        MessageBoxW(g_hwndMain, GetLangStrings().msgRecoveryCannotRemove.c_str(),
                     GetLangStrings().appName.c_str(), MB_ICONWARNING);
     }
 }
@@ -870,7 +876,8 @@ void ShowRecovery()
     auto entries = ListEntries(true);
     if (entries.empty())
     {
-        MessageBoxW(g_hwndMain, L"No drafts are available to recover.", GetLangStrings().appName.c_str(), MB_ICONINFORMATION);
+        MessageBoxW(g_hwndMain, GetLangStrings().msgRecoveryNoDrafts.c_str(), GetLangStrings().appName.c_str(),
+                    MB_ICONINFORMATION);
         return;
     }
     const INT_PTR selection = DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_RECOVERY),
@@ -888,7 +895,7 @@ bool QueryEndSession(HWND hwnd)
     if (Preserve() || !g_state.modified)
         return true;
     // The unsaved text could not be backed up, so let Windows show why this window holds up the restart.
-    blockingShutdown = ShutdownBlockReasonCreate(hwnd, L"Unsaved changes could not be backed up for recovery.");
+    blockingShutdown = ShutdownBlockReasonCreate(hwnd, GetLangStrings().recoveryShutdownReason.c_str());
     return false;
 }
 

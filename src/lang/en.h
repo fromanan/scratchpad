@@ -23,6 +23,7 @@ inline LangStrings g_langEN = []
     s.menuPageSetup = L"Page Set&up...";
     s.menuExit = L"E&xit";
     s.menuRecentFiles = L"Recent Files";
+    s.menuRecoverDraft = L"&Recover Draft...";
 
     s.menuEdit = L"&Edit";
     s.menuUndo = L"&Undo\tCtrl+Z";
@@ -69,6 +70,9 @@ inline LangStrings g_langEN = []
     s.menuBgPosFill = L"Fill";
     s.menuTransparency = L"Window &Transparency...";
     s.menuAlwaysOnTop = L"Always on &Top";
+    s.menuIcon = L"&Icon";
+    s.menuIconChange = L"&Change Icon...";
+    s.menuIconReset = L"&Reset to Default";
 
     s.menuHelp = L"&Help";
     s.menuAbout = L"&About Notepad";
@@ -91,18 +95,38 @@ inline LangStrings g_langEN = []
     s.dialogBgOpacity = L"Background Opacity";
     s.dialogBgOpacityLabel = L"Opacity (0-100%):";
     s.dialogMatchCase = L"Match &case";
+    s.dialogRecoverDraft = L"Recover Draft";
+    s.dialogRecover = L"Recover";
 
     s.msgCannotFindFormat = L"Cannot find \"%1\"";
     s.msgLineBeyondTotal = L"The line number is beyond the total number of lines.";
     s.msgSaveChangesFormat = L"Do you want to save changes to %1?";
     s.msgCannotOpenFile = L"Cannot open file.";
     s.msgCannotSaveFile = L"Cannot save file.";
+    // %1 is msgCannotSaveFile, %2 the path of the copy that holds the file's previous contents.
+    s.msgCannotSaveKeptPreviousFormat = L"%1\n\nThe file's previous contents could not be put back. They were kept in:\n%2";
     s.msgAnsiDataLoss = L"This document contains characters that cannot be saved in ANSI. They will be replaced with \"?\".\n\nSave as UTF-8 instead?";
     s.msgError = L"Error";
     s.msgAbout = L"Scratchpad v1.2.0\n\nA fast, lightweight text editor.\n\nBuilt with C++ and Win32 API.\n"; //\nModify by 0x2o.net",
 
     s.msgCannotPrint = L"The document could not be printed.";
     s.msgCannotLoadIcon = L"Failed to load icon file.";
+    s.msgCannotLoadRichEdit = L"Cannot load RichEdit control.\n";
+
+    // One row of Recover Draft: %1 is the date, %2 the time, %3 the document name, %4 recoveryEntryClosed
+    // for a draft whose window was closed (empty otherwise). A preview of the text follows the row.
+    s.recoveryEntryFormat = L"%1 %2   %3%4";
+    s.recoveryEntryClosed = L" (closed)";
+    s.msgRecoveryDraftInUse = L"The selected draft is in use.";
+    s.msgRecoveryDraftUnreadable = L"The selected draft could not be read. Its file was kept.";
+    s.msgRecoveryCannotReopen = L"The selected draft could not be reopened.";
+    s.msgRecoverySomeUnreadable = L"Some drafts could not be read. Their files were kept in the recovery folder.";
+    s.msgRecoveryNoFolder = L"Could not create the recovery folder. Unsaved changes cannot be backed up automatically.";
+    s.msgRecoveryCannotSetAside = L"The draft could not be moved to recovery.";
+    s.msgRecoveryCannotRemove = L"The document was saved, but its recovery snapshot could not be removed.";
+    s.msgRecoveryNoDrafts = L"No drafts are available to recover.";
+    // Shown by Windows beside the window when it holds up signing out or restarting.
+    s.recoveryShutdownReason = L"Unsaved changes could not be backed up for recovery.";
 
     // The "s" suffix keeps the embedded \0 separators; c_str() adds the final \0 of the pair.
     s.filterText = L"Text Documents (*.txt)\0*.txt\0All Files (*.*)\0*.*\0"s;

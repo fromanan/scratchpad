@@ -87,9 +87,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             }
             else
             {
-                MessageBoxW(hwnd,
-                            L"Cannot load RichEdit control.\n",
-                            L"Error", MB_ICONERROR | MB_OK);
+                const auto &lang = GetLangStrings();
+                MessageBoxW(hwnd, lang.msgCannotLoadRichEdit.c_str(), lang.msgError.c_str(), MB_ICONERROR | MB_OK);
                 return -1;
             }
         }
@@ -662,7 +661,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdSh
     }
 
     const auto &lang = GetLangStrings();
-    std::wstring initialTitle = lang.untitled + L" - " + lang.appName;
+    std::wstring initialTitle = FormatLang(lang.titleFormat, {lang.untitled, lang.appName});
     g_hwndMain = CreateWindowExW(0, L"NotepadClass", initialTitle.c_str(),
                                  WS_OVERLAPPEDWINDOW | WS_MAXIMIZEBOX, g_state.windowX, g_state.windowY, g_state.windowWidth, g_state.windowHeight,
                                  nullptr, nullptr, hInstance, nullptr);

@@ -26,6 +26,7 @@ void UpdateMenuStrings()
         ModifyMenuW(hFileMenu, 3, MF_BYPOSITION | MF_STRING, IDM_FILE_SAVEAS, lang.menuSaveAs.c_str());
         ModifyMenuW(hFileMenu, 5, MF_BYPOSITION | MF_STRING, IDM_FILE_PRINT, lang.menuPrint.c_str());
         ModifyMenuW(hFileMenu, 6, MF_BYPOSITION | MF_STRING, IDM_FILE_PAGESETUP, lang.menuPageSetup.c_str());
+        ModifyMenuW(hFileMenu, IDM_FILE_RECOVER, MF_BYCOMMAND | MF_STRING, IDM_FILE_RECOVER, lang.menuRecoverDraft.c_str());
         ModifyMenuW(hFileMenu, IDM_FILE_EXIT, MF_BYCOMMAND | MF_STRING, IDM_FILE_EXIT, lang.menuExit.c_str());
     }
 
@@ -93,6 +94,23 @@ void UpdateMenuStrings()
 
         ModifyMenuW(hViewMenu, 9, MF_BYPOSITION | MF_STRING, IDM_VIEW_TRANSPARENCY, lang.menuTransparency.c_str());
         ModifyMenuW(hViewMenu, 10, MF_BYPOSITION | MF_STRING, IDM_VIEW_ALWAYSONTOP, lang.menuAlwaysOnTop.c_str());
+
+        // The Icon submenu has no command ID of its own: find it by the commands it holds.
+        const int count = GetMenuItemCount(hViewMenu);
+        for (int i = 0; i < count; ++i)
+        {
+            HMENU hIconMenu = GetSubMenu(hViewMenu, i);
+            if (hIconMenu && GetMenuItemID(hIconMenu, 0) == IDM_VIEW_ICON_CHANGE)
+            {
+                ModifyMenuW(hViewMenu, static_cast<UINT>(i), MF_BYPOSITION | MF_STRING | MF_POPUP,
+                            reinterpret_cast<UINT_PTR>(hIconMenu), lang.menuIcon.c_str());
+                ModifyMenuW(hIconMenu, IDM_VIEW_ICON_CHANGE, MF_BYCOMMAND | MF_STRING, IDM_VIEW_ICON_CHANGE,
+                            lang.menuIconChange.c_str());
+                ModifyMenuW(hIconMenu, IDM_VIEW_ICON_RESET, MF_BYCOMMAND | MF_STRING, IDM_VIEW_ICON_RESET,
+                            lang.menuIconReset.c_str());
+                break;
+            }
+        }
     }
 
     HMENU hHelpMenu = GetSubMenu(hMenu, 4);

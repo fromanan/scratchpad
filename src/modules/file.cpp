@@ -130,8 +130,7 @@ bool SaveToPath(const std::wstring &path)
     {
         std::wstring message = lang.msgCannotSaveFile;
         if (!written.keptPrevious.empty())
-            message += L"\n\nThe file's previous contents could not be put back. They were kept in:\n" +
-                       written.keptPrevious;
+            message = FormatLang(lang.msgCannotSaveKeptPreviousFormat, {message, written.keptPrevious});
         MessageBoxW(g_hwndMain, message.c_str(), lang.msgError.c_str(), MB_ICONERROR);
         return false;
     }
