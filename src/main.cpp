@@ -563,7 +563,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow)
 {
-    // legacy-notepad.exe --exit: close the running windows, keeping their unsaved changes; show nothing.
+    // scratchpad.exe --exit: close the running windows, keeping their unsaved changes; show nothing.
     if (lpCmdLine && wcscmp(lpCmdLine, L"--exit") == 0)
         return RequestExit();
 
