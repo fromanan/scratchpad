@@ -59,11 +59,7 @@ bool ConfirmDiscard()
 
     const auto &lang = GetLangStrings();
     std::wstring filename = g_state.filePath.empty() ? lang.untitled : PathFindFileNameW(g_state.filePath.c_str());
-    std::wstring msg;
-    msg.reserve(lang.msgSaveChanges.size() + filename.size() + 2);
-    msg = lang.msgSaveChanges;
-    msg += filename;
-    msg += L"?";
+    const std::wstring msg = FormatLang(lang.msgSaveChangesFormat, {filename});
     int result = MessageBoxW(g_hwndMain, msg.c_str(), lang.appName.c_str(), MB_YESNOCANCEL | MB_ICONWARNING);
     if (result == IDYES)
         return FileSave();
@@ -92,7 +88,7 @@ void FileOpen()
     OPENFILENAMEW ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwndMain;
-    ofn.lpstrFilter = L"Text Documents (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = GetLangStrings().filterText.c_str();
     ofn.lpstrFile = path.data();
     ofn.nMaxFile = static_cast<DWORD>(path.size());
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ENABLESIZING;
@@ -115,7 +111,7 @@ bool FileSaveAs()
     OPENFILENAMEW ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwndMain;
-    ofn.lpstrFilter = L"Text Documents (*.txt)\0*.txt\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = GetLangStrings().filterText.c_str();
     ofn.lpstrFile = path.data();
     ofn.nMaxFile = static_cast<DWORD>(path.size());
     ofn.lpstrDefExt = L"txt";
@@ -307,10 +303,7 @@ void FilePrint()
         DeleteObject(hPrintFont);
     DeleteDC(hDC);
     if (!ok && !cancelled)
-    {
-        // TODO(lang): move to the language strings.
-        MessageBoxW(g_hwndMain, L"The document could not be printed.", lang.msgError.c_str(), MB_ICONERROR);
-    }
+        MessageBoxW(g_hwndMain, lang.msgCannotPrint.c_str(), lang.msgError.c_str(), MB_ICONERROR);
 }
 
 void FilePageSetup()
@@ -411,7 +404,7 @@ void ViewChangeIcon()
     OPENFILENAMEW ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwndMain;
-    ofn.lpstrFilter = L"Icon Sources (*.ico;*.exe;*.dll;*.icl;*.mun)\0*.ico;*.exe;*.dll;*.icl;*.mun\0Icon Files (*.ico)\0*.ico\0Icon Libraries (*.exe;*.dll;*.icl;*.mun)\0*.exe;*.dll;*.icl;*.mun\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = lang.filterIcons.c_str();
     ofn.lpstrFile = path;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
@@ -429,7 +422,7 @@ void ViewChangeIcon()
             SaveSettings(SettingCustomIcon);
         }
         else
-            MessageBoxW(g_hwndMain, L"Failed to load icon file.", lang.appName.c_str(), MB_ICONERROR);
+            MessageBoxW(g_hwndMain, lang.msgCannotLoadIcon.c_str(), lang.appName.c_str(), MB_ICONERROR);
     }
 }
 

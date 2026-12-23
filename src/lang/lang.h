@@ -1,11 +1,18 @@
 #pragma once
 
+#include <initializer_list>
 #include <string>
+
+// Strings named ...Format are templates: %1, %2 and so on stand for the values filled in by
+// FormatLang, in any order, and %% is a literal percent sign. Strings named filter... are file
+// dialog filters: description and pattern pairs, each ended by \0, with one more \0 at the end.
 
 struct LangStrings
 {
     std::wstring appName;
     std::wstring untitled;
+    std::wstring titleFormat;
+    std::wstring dialogTitleFormat;
 
     std::wstring menuFile;
     std::wstring menuNew;
@@ -85,18 +92,22 @@ struct LangStrings
     std::wstring dialogBgOpacityLabel;
     std::wstring dialogMatchCase;
 
-    std::wstring msgCannotFind;
-    std::wstring msgCannotFindSuffix;
+    std::wstring msgCannotFindFormat;
     std::wstring msgLineBeyondTotal;
-    std::wstring msgSaveChanges;
+    std::wstring msgSaveChangesFormat;
     std::wstring msgCannotOpenFile;
     std::wstring msgCannotSaveFile;
     std::wstring msgAnsiDataLoss;
     std::wstring msgError;
     std::wstring msgAbout;
+    std::wstring msgCannotPrint;
+    std::wstring msgCannotLoadIcon;
 
-    std::wstring statusLn;
-    std::wstring statusCol;
+    std::wstring filterText;
+    std::wstring filterImages;
+    std::wstring filterIcons;
+
+    std::wstring statusLnColFormat;
 
     std::wstring encodingUTF8;
     std::wstring encodingUTF8BOM;
@@ -110,3 +121,5 @@ struct LangStrings
 };
 
 const LangStrings &GetLangStrings();
+// Fills in a ...Format template: %1 becomes the first value, %2 the second, and so on up to %9.
+std::wstring FormatLang(const std::wstring &format, std::initializer_list<std::wstring> values);

@@ -20,6 +20,8 @@
 #include "file.h"
 #include <commctrl.h>
 #include <shlwapi.h>
+#include <algorithm>
+#include <string>
 
 #ifdef __GNUC__
 #pragma GCC diagnostic ignored "-Wcast-function-type"
@@ -114,7 +116,7 @@ void UpdateTitle()
 {
     const auto &lang = GetLangStrings();
     std::wstring filename = g_state.filePath.empty() ? lang.untitled : PathFindFileNameW(g_state.filePath.c_str());
-    std::wstring title = (g_state.modified ? L"*" : L"") + filename + L" - " + lang.appName;
+    const std::wstring title = FormatLang(lang.titleFormat, {(g_state.modified ? L"*" : L"") + filename, lang.appName});
     SetWindowTextW(g_hwndMain, title.c_str());
 }
 
@@ -128,11 +130,10 @@ void UpdateStatus()
     ShowWindow(g_hwndStatus, SW_SHOW);
     auto [line, col] = GetCaretLineColumn();
     const auto &lang = GetLangStrings();
-    wchar_t buf[256];
-    swprintf(buf, sizeof(buf) / sizeof(wchar_t), L"%s%d%s%d ", lang.statusLn.c_str(), line, lang.statusCol.c_str(), col);
-    g_statusTexts[0] = buf;
+    g_statusTexts[0] = FormatLang(lang.statusLnColFormat, {std::to_wstring(line), std::to_wstring(col)});
     g_statusTexts[1] = GetEncodingName(g_state.encoding);
     g_statusTexts[2] = GetLineEndingName(g_state.lineEnding);
+    wchar_t buf[32];
     wsprintfW(buf, L" %d%% ", g_state.zoomLevel);
     g_statusTexts[3] = buf;
     for (int i = 0; i < 4; i++)
@@ -154,8 +155,17 @@ void SetupStatusBarParts()
         return sz.cx + ScaleForDpi(24, g_state.dpi);
     };
     int wZoom = textW(L" 500% ");
-    int wLE = textW(L" Windows (CRLF) ");
-    int wEnc = textW(L" UTF-8 with BOM ");
+    // Wide enough for the longest name in the current language.
+    const auto &lang = GetLangStrings();
+    auto widest = [&](std::initializer_list<const std::wstring *> names)
+    {
+        int width = 0;
+        for (const std::wstring *name : names)
+            width = (std::max)(width, static_cast<int>(textW((L" " + *name + L" ").c_str())));
+        return width;
+    };
+    int wLE = widest({&lang.lineEndingCRLF, &lang.lineEndingLF, &lang.lineEndingCR});
+    int wEnc = widest({&lang.encodingUTF8, &lang.encodingUTF8BOM, &lang.encodingUTF16LE, &lang.encodingUTF16BE, &lang.encodingANSI});
     SelectObject(hdc, old);
     ReleaseDC(g_hwndStatus, hdc);
     int w = rc.right;

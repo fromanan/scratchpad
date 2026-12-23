@@ -5,9 +5,14 @@
 // Each string is assigned by name, so adding or reordering fields in LangStrings can't shift values.
 inline LangStrings g_langEN = []
 {
+    using namespace std::string_literals;
     LangStrings s;
     s.appName = L"Notepad";
     s.untitled = L"Untitled";
+    // %1 is the document name (with * in front when modified), %2 the app name.
+    s.titleFormat = L"%1 - %2";
+    // %1 is the app name, %2 the dialog name.
+    s.dialogTitleFormat = L"%1 - %2";
 
     s.menuFile = L"&File";
     s.menuNew = L"&New\tCtrl+N";
@@ -87,18 +92,25 @@ inline LangStrings g_langEN = []
     s.dialogBgOpacityLabel = L"Opacity (0-100%):";
     s.dialogMatchCase = L"Match &case";
 
-    s.msgCannotFind = L"Cannot find \"";
-    s.msgCannotFindSuffix = L"\"";
+    s.msgCannotFindFormat = L"Cannot find \"%1\"";
     s.msgLineBeyondTotal = L"The line number is beyond the total number of lines.";
-    s.msgSaveChanges = L"Do you want to save changes to ";
+    s.msgSaveChangesFormat = L"Do you want to save changes to %1?";
     s.msgCannotOpenFile = L"Cannot open file.";
     s.msgCannotSaveFile = L"Cannot save file.";
     s.msgAnsiDataLoss = L"This document contains characters that cannot be saved in ANSI. They will be replaced with \"?\".\n\nSave as UTF-8 instead?";
     s.msgError = L"Error";
     s.msgAbout = L"Legacy Notepad v1.2.0\n\nA fast, lightweight text editor.\n\nBuilt with C++ and Win32 API.\n"; //\nModify by 0x2o.net",
 
-    s.statusLn = L" Ln ";
-    s.statusCol = L", Col ";
+    s.msgCannotPrint = L"The document could not be printed.";
+    s.msgCannotLoadIcon = L"Failed to load icon file.";
+
+    // The "s" suffix keeps the embedded \0 separators; c_str() adds the final \0 of the pair.
+    s.filterText = L"Text Documents (*.txt)\0*.txt\0All Files (*.*)\0*.*\0"s;
+    s.filterImages = L"Image Files (*.png;*.jpg;*.jpeg;*.bmp;*.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0All Files (*.*)\0*.*\0"s;
+    s.filterIcons = L"Icon Sources (*.ico;*.exe;*.dll;*.icl;*.mun)\0*.ico;*.exe;*.dll;*.icl;*.mun\0Icon Files (*.ico)\0*.ico\0Icon Libraries (*.exe;*.dll;*.icl;*.mun)\0*.exe;*.dll;*.icl;*.mun\0All Files (*.*)\0*.*\0"s;
+
+    // %1 is the line, %2 the column.
+    s.statusLnColFormat = L" Ln %1, Col %2 ";
 
     s.encodingUTF8 = L"UTF-8";
     s.encodingUTF8BOM = L"UTF-8 with BOM";

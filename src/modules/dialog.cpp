@@ -226,7 +226,7 @@ void DoFind(bool forward)
     else
     {
         const auto &lang = GetLangStrings();
-        MessageBoxW(g_hwndMain, (lang.msgCannotFind + g_state.findText + lang.msgCannotFindSuffix).c_str(), lang.appName.c_str(), MB_ICONINFORMATION);
+        MessageBoxW(g_hwndMain, FormatLang(lang.msgCannotFindFormat, {g_state.findText}).c_str(), lang.appName.c_str(), MB_ICONINFORMATION);
     }
 }
 
@@ -441,7 +441,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
                 else
                 {
                     const auto &lang = GetLangStrings();
-                    MessageBoxW(hDlg, lang.msgLineBeyondTotal.c_str(), (lang.appName + L" - " + lang.dialogGoTo).c_str(), MB_OK | MB_ICONWARNING);
+                    MessageBoxW(hDlg, lang.msgLineBeyondTotal.c_str(), FormatLang(lang.dialogTitleFormat, {lang.appName, lang.dialogGoTo}).c_str(), MB_OK | MB_ICONWARNING);
                 }
             }
             return TRUE;
