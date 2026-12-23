@@ -23,6 +23,8 @@
 #include <dwmapi.h>
 #include <uxtheme.h>
 #include <gdiplus.h>
+#include <string>
+#include <vector>
 
 #include "resource.h"
 #include "core/types.h"
@@ -38,6 +40,25 @@
 #include "modules/settings.h"
 #include "modules/menu.h"
 #include "lang/lang.h"
+
+// Starts another instance of this executable with the quoted path as its only argument.
+static void OpenFileInNewWindow(const std::wstring &path)
+{
+    std::vector<wchar_t> executable(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    if (!length || length == executable.size())
+        return;
+    std::wstring command = L"\"" + std::wstring(executable.data(), length) + L"\" \"" + path + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (CreateProcessW(executable.data(), command.data(), nullptr, nullptr, FALSE, 0,
+                       nullptr, nullptr, &startup, &process))
+    {
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+    }
+}
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -218,13 +239,28 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_DROPFILES:
     {
         HDROP hDrop = reinterpret_cast<HDROP>(wParam);
-        wchar_t path[MAX_PATH];
-        if (DragQueryFileW(hDrop, 0, path, MAX_PATH))
+        std::vector<std::wstring> paths;
+        const UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
+        for (UINT i = 0; i < count; ++i)
         {
-            if (ConfirmDiscard())
-                LoadFile(path);
+            const UINT length = DragQueryFileW(hDrop, i, nullptr, 0);
+            if (!length)
+                continue;
+            std::wstring path(length + 1, L'\0');
+            const UINT copied = DragQueryFileW(hDrop, i, path.data(), length + 1);
+            if (!copied)
+                continue;
+            path.resize(copied);
+            paths.push_back(std::move(path));
         }
         DragFinish(hDrop);
+        // The first file replaces this window's document; cancelling the save prompt cancels the
+        // whole drop. Every other file opens in a window of its own.
+        if (paths.empty() || !ConfirmDiscard())
+            return 0;
+        LoadFile(paths.front());
+        for (size_t i = 1; i < paths.size(); ++i)
+            OpenFileInNewWindow(paths[i]);
         return 0;
     }
     case WM_SIZE:
