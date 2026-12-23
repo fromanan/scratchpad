@@ -83,8 +83,11 @@ struct LangStrings
     std::wstring dialogOpacityLabel;
     std::wstring dialogBgOpacity;
     std::wstring dialogBgOpacityLabel;
+    std::wstring dialogMatchCase;
 
     std::wstring msgCannotFind;
+    std::wstring msgCannotFindSuffix;
+    std::wstring msgLineBeyondTotal;
     std::wstring msgSaveChanges;
     std::wstring msgCannotOpenFile;
     std::wstring msgCannotSaveFile;

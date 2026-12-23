@@ -85,8 +85,11 @@ inline LangStrings g_langEN = []
     s.dialogOpacityLabel = L"Opacity (10-100%):";
     s.dialogBgOpacity = L"Background Opacity";
     s.dialogBgOpacityLabel = L"Opacity (0-100%):";
+    s.dialogMatchCase = L"Match &case";
 
     s.msgCannotFind = L"Cannot find \"";
+    s.msgCannotFindSuffix = L"\"";
+    s.msgLineBeyondTotal = L"The line number is beyond the total number of lines.";
     s.msgSaveChanges = L"Do you want to save changes to ";
     s.msgCannotOpenFile = L"Cannot open file.";
     s.msgCannotSaveFile = L"Cannot save file.";

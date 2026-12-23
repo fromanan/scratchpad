@@ -111,6 +111,7 @@ struct AppState
     LineEnding lineEnding = LineEnding::CRLF;
     std::wstring findText;
     std::wstring replaceText;
+    bool matchCase = false;
     bool wordWrap = false;
     int zoomLevel = ZOOM_DEFAULT;
     bool showStatusBar = true;
