@@ -25,21 +25,20 @@
 #include <richedit.h>
 #include <uxtheme.h>
 #include <algorithm>
-#include <cwctype>
 
-static HBRUSH GetDialogBackgroundBrush()
+HBRUSH GetDialogBackgroundBrush()
 {
     static HBRUSH brush = CreateSolidBrush(RGB(32, 32, 32));
     return brush;
 }
 
-static HBRUSH GetDialogEditBrush()
+HBRUSH GetDialogEditBrush()
 {
     static HBRUSH brush = CreateSolidBrush(RGB(45, 45, 45));
     return brush;
 }
 
-static bool DrawDarkDialogButton(const DRAWITEMSTRUCT *dis)
+bool DrawDarkDialogButton(const DRAWITEMSTRUCT *dis)
 {
     if (!IsDarkMode() || !dis || dis->CtlType != ODT_BUTTON)
         return false;
@@ -72,7 +71,7 @@ static bool DrawDarkDialogButton(const DRAWITEMSTRUCT *dis)
     return true;
 }
 
-static void MakeDialogButtonsOwnerDraw(HWND hDlg)
+void MakeDialogButtonsOwnerDraw(HWND hDlg)
 {
     if (!IsDarkMode())
         return;
@@ -82,13 +81,25 @@ static void MakeDialogButtonsOwnerDraw(HWND hDlg)
         if (GetClassNameW(h, cls, 16) > 0 && lstrcmpiW(cls, L"Button") == 0)
         {
             LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
-            SetWindowLongPtrW(h, GWL_STYLE, (style & ~BS_TYPEMASK) | BS_OWNERDRAW);
-            InvalidateRect(h, nullptr, TRUE);
+            const LONG_PTR type = style & BS_TYPEMASK;
+            if (type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON)
+            {
+                // Only push buttons: an owner-drawn check box would lose its check mark.
+                SetWindowLongPtrW(h, GWL_STYLE, (style & ~BS_TYPEMASK) | BS_OWNERDRAW);
+                InvalidateRect(h, nullptr, TRUE);
+            }
+            else if (type == BS_CHECKBOX || type == BS_AUTOCHECKBOX)
+            {
+                // A themed check box draws its label in the theme's text colour and ignores
+                // WM_CTLCOLORSTATIC, which is dark on dark here. Unthemed, it uses the colours
+                // HandleDialogDarkColors sets.
+                SetWindowTheme(h, L"", L"");
+            }
         }
     }
 }
 
-static void ApplyDialogDarkMode(HWND hDlg)
+void ApplyDialogDarkMode(HWND hDlg)
 {
     if (!IsDarkMode())
         return;
@@ -99,7 +110,7 @@ static void ApplyDialogDarkMode(HWND hDlg)
     MakeDialogButtonsOwnerDraw(hDlg);
 }
 
-static INT_PTR HandleDialogDarkColors(UINT msg, WPARAM wParam)
+INT_PTR HandleDialogDarkColors(UINT msg, WPARAM wParam)
 {
     if (!IsDarkMode())
         return 0;
@@ -166,41 +177,103 @@ static INT_PTR CALLBACK TransparencyDlgProc(HWND hDlg, UINT msg, WPARAM wParam, 
     return FALSE;
 }
 
+// Searches the editor for `what` with EM_FINDTEXTEXW, honouring Match case. The search starts at
+// `from` and runs forward to `to` (-1 for the end of the text), or backward to `to` when `forward`
+// is false (then `from` >= `to`). On a match, `found` receives its range.
+static bool FindInEditor(const std::wstring &what, LONG from, LONG to, bool forward, CHARRANGE &found)
+{
+    FINDTEXTEXW ft = {};
+    ft.chrg.cpMin = from;
+    ft.chrg.cpMax = to;
+    ft.lpstrText = what.c_str();
+    WPARAM flags = 0;
+    if (forward)
+        flags |= FR_DOWN;
+    if (g_state.matchCase)
+        flags |= FR_MATCHCASE;
+    if (SendMessageW(g_hwndEditor, EM_FINDTEXTEXW, flags, reinterpret_cast<LPARAM>(&ft)) < 0)
+        return false;
+    found = ft.chrgText;
+    return true;
+}
+
 void DoFind(bool forward)
 {
     if (g_state.findText.empty())
         return;
-    std::wstring text = GetEditorText();
-    DWORD start = 0, end = 0;
-    SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&start), reinterpret_cast<LPARAM>(&end));
-    std::wstring textLower = text;
-    std::transform(textLower.begin(), textLower.end(), textLower.begin(), towlower);
-    std::wstring findLower = g_state.findText;
-    std::transform(findLower.begin(), findLower.end(), findLower.begin(), towlower);
-    size_t pos = std::wstring::npos;
+    CHARRANGE sel = {};
+    SendMessageW(g_hwndEditor, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&sel));
+    CHARRANGE found = {};
+    bool ok = false;
     if (forward)
     {
-        pos = textLower.find(findLower, end);
-        if (pos == std::wstring::npos)
-            pos = textLower.find(findLower);
+        // From the end of the selection to the end of the text, then once more from the top.
+        ok = FindInEditor(g_state.findText, sel.cpMax, -1, true, found) ||
+             FindInEditor(g_state.findText, 0, -1, true, found);
     }
     else
     {
-        if (start > 0)
-            pos = textLower.rfind(findLower, start - 1);
-        if (pos == std::wstring::npos)
-            pos = textLower.rfind(findLower);
+        // From the start of the selection back to the top, then once more from the end.
+        ok = (sel.cpMin > 0 && FindInEditor(g_state.findText, sel.cpMin, 0, false, found)) ||
+             FindInEditor(g_state.findText, GetEditorTextLength(), 0, false, found);
     }
-    if (pos != std::wstring::npos)
+    if (ok)
     {
-        SendMessageW(g_hwndEditor, EM_SETSEL, pos, pos + g_state.findText.size());
+        SendMessageW(g_hwndEditor, EM_SETSEL, found.cpMin, found.cpMax);
         SendMessageW(g_hwndEditor, EM_SCROLLCARET, 0, 0);
     }
     else
     {
         const auto &lang = GetLangStrings();
-        MessageBoxW(g_hwndMain, (lang.msgCannotFind + g_state.findText + L"\"").c_str(), lang.appName.c_str(), MB_ICONINFORMATION);
+        MessageBoxW(g_hwndMain, (lang.msgCannotFind + g_state.findText + lang.msgCannotFindSuffix).c_str(), lang.appName.c_str(), MB_ICONINFORMATION);
     }
+}
+
+// True when the selection is exactly a match for the find text. It asks RichEdit to search from the
+// selection's start, so it agrees with Find Next about what matches (including case folding).
+static bool SelectionMatchesFind()
+{
+    CHARRANGE sel = {};
+    SendMessageW(g_hwndEditor, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&sel));
+    if (sel.cpMin == sel.cpMax)
+        return false;
+    CHARRANGE found = {};
+    return FindInEditor(g_state.findText, sel.cpMin, -1, true, found) &&
+           found.cpMin == sel.cpMin && found.cpMax == sel.cpMax;
+}
+
+static void ReplaceAll()
+{
+    // Read the document once, in RichEdit's own character positions, and build the replaced text
+    // from the matches RichEdit finds.
+    const LONG length = GetEditorTextLength();
+    const std::wstring text = GetEditorTextRange(0, length);
+    const LONG textLength = static_cast<LONG>(text.size());
+    std::wstring newText;
+    newText.reserve(text.size());
+    LONG last = 0;
+    CHARRANGE found = {};
+    while (last < textLength && FindInEditor(g_state.findText, last, -1, true, found))
+    {
+        if (found.cpMin < last || found.cpMax <= found.cpMin || found.cpMax > textLength)
+            break;
+        newText.append(text, static_cast<size_t>(last), static_cast<size_t>(found.cpMin - last));
+        newText += g_state.replaceText;
+        last = found.cpMax;
+    }
+    if (last == 0)
+        return;
+    newText.append(text, static_cast<size_t>(last), std::wstring::npos);
+    if (newText == text)
+        return;
+    // Replace the whole document as one selection edit so a single Undo restores it.
+    DWORD selStart = 0;
+    SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&selStart), 0);
+    SendMessageW(g_hwndEditor, EM_SETSEL, 0, -1);
+    SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(newText.c_str()));
+    const DWORD caret = (std::min)(selStart, static_cast<DWORD>(newText.size()));
+    SendMessageW(g_hwndEditor, EM_SETSEL, caret, caret);
+    SendMessageW(g_hwndEditor, EM_SCROLLCARET, 0, 0);
 }
 
 static std::wstring GetDlgItemString(HWND hDlg, int id)
@@ -225,10 +298,15 @@ INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
         SetDlgItemTextW(hDlg, IDC_DLG_FIND_TEXT, g_state.findText.c_str());
         SetDlgItemTextW(hDlg, IDOK, lang.dialogFindNext.c_str());
         SetDlgItemTextW(hDlg, IDCANCEL, lang.dialogClose.c_str());
+        SetDlgItemTextW(hDlg, IDC_DLG_MATCH_CASE, lang.dialogMatchCase.c_str());
+        CheckDlgButton(hDlg, IDC_DLG_MATCH_CASE, g_state.matchCase ? BST_CHECKED : BST_UNCHECKED);
+        // Lift the edit controls' default limit (32,767 characters) on what can be typed.
+        SendDlgItemMessageW(hDlg, IDC_DLG_FIND_TEXT, EM_SETLIMITTEXT, 0, 0);
         if (replace)
         {
             SetDlgItemTextW(hDlg, IDC_DLG_REPLACE_LABEL, lang.dialogReplaceLabel.c_str());
             SetDlgItemTextW(hDlg, IDC_DLG_REPLACE_TEXT, g_state.replaceText.c_str());
+            SendDlgItemMessageW(hDlg, IDC_DLG_REPLACE_TEXT, EM_SETLIMITTEXT, 0, 0);
             SetDlgItemTextW(hDlg, IDC_DLG_REPLACE, lang.dialogReplace.c_str());
             SetDlgItemTextW(hDlg, IDC_DLG_REPLACE_ALL, lang.dialogReplaceAll.c_str());
         }
@@ -245,60 +323,26 @@ INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
         case IDCANCEL:
             DestroyWindow(hDlg);
             return TRUE;
+        case IDC_DLG_MATCH_CASE:
+            if (HIWORD(wParam) == BN_CLICKED)
+                g_state.matchCase = IsDlgButtonChecked(hDlg, IDC_DLG_MATCH_CASE) == BST_CHECKED;
+            return TRUE;
         case IDC_DLG_REPLACE:
-        {
             g_state.findText = GetDlgItemString(hDlg, IDC_DLG_FIND_TEXT);
             g_state.replaceText = GetDlgItemString(hDlg, IDC_DLG_REPLACE_TEXT);
             if (g_state.findText.empty())
                 return TRUE;
-            DWORD start = 0, end = 0;
-            SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&start), reinterpret_cast<LPARAM>(&end));
-            if (start != end)
-            {
-                std::wstring text = GetEditorText();
-                std::wstring sel = text.substr(start, end - start);
-                std::transform(sel.begin(), sel.end(), sel.begin(), towlower);
-                std::wstring findLower = g_state.findText;
-                std::transform(findLower.begin(), findLower.end(), findLower.begin(), towlower);
-                if (sel == findLower)
-                    SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(g_state.replaceText.c_str()));
-            }
+            if (SelectionMatchesFind())
+                SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(g_state.replaceText.c_str()));
             DoFind(true);
             return TRUE;
-        }
         case IDC_DLG_REPLACE_ALL:
-        {
             g_state.findText = GetDlgItemString(hDlg, IDC_DLG_FIND_TEXT);
             g_state.replaceText = GetDlgItemString(hDlg, IDC_DLG_REPLACE_TEXT);
             if (g_state.findText.empty())
                 return TRUE;
-            std::wstring text = GetEditorText();
-            std::wstring findLower = g_state.findText;
-            std::transform(findLower.begin(), findLower.end(), findLower.begin(), towlower);
-            std::wstring lower = text;
-            std::transform(lower.begin(), lower.end(), lower.begin(), towlower);
-            std::wstring newText;
-            size_t lastPos = 0, pos = 0;
-            while ((pos = lower.find(findLower, lastPos)) != std::wstring::npos)
-            {
-                newText += text.substr(lastPos, pos - lastPos);
-                newText += g_state.replaceText;
-                lastPos = pos + g_state.findText.size();
-            }
-            newText += text.substr(lastPos);
-            if (newText != text)
-            {
-                // Replace the whole document as one selection edit so a single Undo restores it.
-                DWORD selStart = 0;
-                SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&selStart), 0);
-                SendMessageW(g_hwndEditor, EM_SETSEL, 0, -1);
-                SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(newText.c_str()));
-                const DWORD caret = (std::min)(selStart, static_cast<DWORD>(newText.size()));
-                SendMessageW(g_hwndEditor, EM_SETSEL, caret, caret);
-                SendMessageW(g_hwndEditor, EM_SCROLLCARET, 0, 0);
-            }
+            ReplaceAll();
             return TRUE;
-        }
         }
         break;
     case WM_CTLCOLOREDIT:
@@ -396,7 +440,7 @@ INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
                 else
                 {
                     const auto &lang = GetLangStrings();
-                    MessageBoxW(hDlg, L"The line number is beyond the total number of lines.", (lang.appName + L" - " + lang.dialogGoTo).c_str(), MB_OK | MB_ICONWARNING);
+                    MessageBoxW(hDlg, lang.msgLineBeyondTotal.c_str(), (lang.appName + L" - " + lang.dialogGoTo).c_str(), MB_OK | MB_ICONWARNING);
                 }
             }
             return TRUE;
@@ -430,24 +474,20 @@ void EditGoto()
 
 void FormatFont()
 {
+    // Start from the saved base font at the editor's DPI. g_state.hFont is scaled by the zoom level,
+    // so it would show (and save) the wrong size at any zoom other than 100%.
+    const int dpi = static_cast<int>(g_state.dpi);
     LOGFONTW lf{};
-    if (g_state.hFont)
-        GetObjectW(g_state.hFont, sizeof(LOGFONTW), &lf);
-    else
-    {
-        HDC hdc = GetDC(g_hwndMain);
-        lf.lfHeight = -MulDiv(g_state.fontSize, GetDeviceCaps(hdc, LOGPIXELSY), 72);
-        ReleaseDC(g_hwndMain, hdc);
-        wcscpy_s(lf.lfFaceName, g_state.fontName.c_str());
-        lf.lfWeight = g_state.fontWeight;
-        lf.lfItalic = g_state.fontItalic ? TRUE : FALSE;
-        lf.lfUnderline = g_state.fontUnderline ? TRUE : FALSE;
-        lf.lfCharSet = DEFAULT_CHARSET;
-        lf.lfOutPrecision = OUT_DEFAULT_PRECIS;
-        lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
-        lf.lfQuality = CLEARTYPE_QUALITY;
-        lf.lfPitchAndFamily = DEFAULT_PITCH | FF_DONTCARE;
-    }
+    lf.lfHeight = -MulDiv(g_state.fontSize, dpi, 72);
+    wcsncpy_s(lf.lfFaceName, LF_FACESIZE, g_state.fontName.c_str(), _TRUNCATE);
+    lf.lfWeight = g_state.fontWeight;
+    lf.lfItalic = g_state.fontItalic ? TRUE : FALSE;
+    lf.lfUnderline = g_state.fontUnderline ? TRUE : FALSE;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfOutPrecision = OUT_DEFAULT_PRECIS;
+    lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    lf.lfPitchAndFamily = DEFAULT_PITCH | FF_DONTCARE;
     CHOOSEFONTW cf{};
     cf.lStructSize = sizeof(cf);
     cf.hwndOwner = g_hwndMain;
@@ -459,9 +499,10 @@ void FormatFont()
         g_state.fontWeight = lf.lfWeight;
         g_state.fontItalic = (lf.lfItalic != 0);
         g_state.fontUnderline = (lf.lfUnderline != 0);
-        HDC hdc2 = GetDC(g_hwndMain);
-        g_state.fontSize = MulDiv(-lf.lfHeight, 72, GetDeviceCaps(hdc2, LOGPIXELSY));
-        ReleaseDC(g_hwndMain, hdc2);
+        const int height = (lf.lfHeight < 0) ? -lf.lfHeight : lf.lfHeight;
+        const int size = MulDiv(height, 72, dpi);
+        if (size > 0)
+            g_state.fontSize = size;
         ApplyFont();
         SaveFontSettings();
     }
