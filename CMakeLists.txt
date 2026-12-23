@@ -28,6 +28,7 @@ endif()
 add_executable(legacy-notepad WIN32
     src/main.cpp
     src/core/globals.cpp
+    src/core/encoding.cpp
     src/lang/lang.cpp
     src/modules/theme.cpp
     src/modules/editor.cpp
@@ -71,6 +72,23 @@ if(NOT MSVC)
         add_custom_command(TARGET legacy-notepad POST_BUILD COMMAND ${CMAKE_STRIP} --strip-all $<TARGET_FILE:legacy-notepad>)
     endif()
 endif()
+
+# Unit tests: windowless, console programs run by CTest.
+enable_testing()
+add_executable(encoding-tests
+    tests/encoding_tests.cpp
+    src/core/encoding.cpp
+)
+target_include_directories(encoding-tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(encoding-tests PRIVATE UNICODE _UNICODE)
+# The application's linker flags select the GUI subsystem; the tests are console programs.
+if(MSVC)
+    target_link_options(encoding-tests PRIVATE /SUBSYSTEM:CONSOLE /ENTRY:mainCRTStartup)
+else()
+    target_link_options(encoding-tests PRIVATE -mconsole)
+endif()
+add_test(NAME encoding COMMAND encoding-tests)
+set_tests_properties(encoding PROPERTIES LABELS unit)
 
 # Installation
 install(TARGETS legacy-notepad DESTINATION .)
