@@ -23,6 +23,7 @@
 #include "resource.h"
 #include "lang/lang.h"
 #include <commdlg.h>
+#include <richedit.h>
 #include <shlwapi.h>
 #include <shellapi.h>
 #include <vector>
@@ -193,7 +194,7 @@ void FilePageSetup()
 }
 
 void EditUndo() { SendMessageW(g_hwndEditor, EM_UNDO, 0, 0); }
-void EditRedo() { SendMessageW(g_hwndEditor, EM_UNDO, 0, 0); }
+void EditRedo() { SendMessageW(g_hwndEditor, EM_REDO, 0, 0); }
 void EditCut() { SendMessageW(g_hwndEditor, WM_CUT, 0, 0); }
 void EditCopy() { SendMessageW(g_hwndEditor, WM_COPY, 0, 0); }
 void EditPaste() { SendMessageW(g_hwndEditor, WM_PASTE, 0, 0); }
@@ -306,7 +307,7 @@ void ViewResetIcon()
 
 void HelpCheckUpdates()
 {
-    ShellExecuteW(nullptr, L"open", L"https://github.com/ForLoopCodes/legacy-notepad/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
+    ShellExecuteW(nullptr, L"open", L"https://github.com/fromanan/legacy-notepad/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void ViewAlwaysOnTop()

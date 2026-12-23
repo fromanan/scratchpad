@@ -86,6 +86,7 @@ struct LangStrings
     std::wstring msgSaveChanges;
     std::wstring msgCannotOpenFile;
     std::wstring msgCannotSaveFile;
+    std::wstring msgAnsiDataLoss;
     std::wstring msgError;
     std::wstring msgAbout;
 

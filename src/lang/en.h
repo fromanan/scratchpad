@@ -85,6 +85,7 @@ inline LangStrings g_langEN = {
     L"Do you want to save changes to ",
     L"Cannot open file.",
     L"Cannot save file.",
+    L"This document contains characters that cannot be saved in ANSI. They will be replaced with \"?\".\n\nSave as UTF-8 instead?",
     L"Error",
     L"Legacy Notepad v1.2.0\n\nA fast, lightweight text editor.\n\nBuilt with C++ and Win32 API.\n", //\nModify by 0x2o.net",
 

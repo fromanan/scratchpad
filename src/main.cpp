@@ -427,6 +427,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         case IDM_VIEW_ICON_RESET:
             ViewResetIcon();
             break;
+        case IDM_HELP_CHECKUPDATES:
+            HelpCheckUpdates();
+            break;
         case IDM_HELP_ABOUT:
             HelpAbout();
             break;
@@ -617,6 +620,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdSh
     while (GetMessageW(&msg, nullptr, 0, 0))
     {
         if (g_hwndFindDlg && IsDialogMessageW(g_hwndFindDlg, &msg))
+            continue;
+        if (g_hwndGotoDlg && IsDialogMessageW(g_hwndGotoDlg, &msg))
             continue;
         if (!TranslateAcceleratorW(g_hwndMain, g_hAccel, &msg))
         {

@@ -16,6 +16,7 @@
 #include "background.h"
 #include "core/globals.h"
 #include "theme.h"
+#include "dialog.h"
 #include "resource.h"
 #include <commdlg.h>
 #include <uxtheme.h>
@@ -379,17 +380,17 @@ static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARA
             val = (val < 0) ? 0 : (val > 100) ? 100
                                               : val;
             g_state.background.opacity = static_cast<BYTE>(val * 255 / 100);
-            EndDialog(hDlg, IDOK);
+            CloseModalDialog(hDlg);
             return TRUE;
         }
         if (LOWORD(wParam) == IDCANCEL)
         {
-            EndDialog(hDlg, IDCANCEL);
+            CloseModalDialog(hDlg);
             return TRUE;
         }
         break;
     case WM_CLOSE:
-        EndDialog(hDlg, IDCANCEL);
+        CloseModalDialog(hDlg);
         return TRUE;
     }
     return FALSE;
@@ -404,33 +405,7 @@ void ViewBackgroundOpacity()
         return;
     SetWindowLongPtrW(hDlg, DWLP_DLGPROC, reinterpret_cast<LONG_PTR>(OpacityDlgProc));
     OpacityDlgProc(hDlg, WM_INITDIALOG, 0, 0);
-    EnableWindow(g_hwndMain, FALSE);
-    MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0))
-    {
-        if (!IsWindow(hDlg))
-            break;
-        if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN)
-        {
-            SendMessageW(hDlg, WM_COMMAND, IDOK, 0);
-            break;
-        }
-        if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
-        {
-            SendMessageW(hDlg, WM_COMMAND, IDCANCEL, 0);
-            break;
-        }
-        if (!IsDialogMessageW(hDlg, &msg))
-        {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-        if (!IsWindow(hDlg))
-            break;
-    }
-    EnableWindow(g_hwndMain, TRUE);
-    if (IsWindow(hDlg))
-        DestroyWindow(hDlg);
+    RunModalDialog(hDlg);
     if (g_bgBitmap)
     {
         DeleteObject(g_bgBitmap);

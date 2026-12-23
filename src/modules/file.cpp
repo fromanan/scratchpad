@@ -265,24 +265,102 @@ void LoadFile(const std::wstring &path)
     AddRecentFile(g_state.filePath);
 }
 
+// True when every character survives conversion to the ANSI code page, without "?" or best-fit
+// substitutes. If the code page cannot report that, assumes it fits.
+static bool FitsAnsiCodePage(const std::wstring &text)
+{
+    if (text.empty() || GetACP() == CP_UTF8 || text.size() > static_cast<size_t>(INT_MAX))
+        return true;
+    BOOL usedDefault = FALSE;
+    const int length = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, text.c_str(), static_cast<int>(text.size()),
+                                           nullptr, 0, nullptr, &usedDefault);
+    return length == 0 || !usedDefault;
+}
+
+static bool WriteToHandle(HANDLE hFile, const std::vector<BYTE> &data)
+{
+    DWORD written = 0;
+    return (data.empty() ||
+            (WriteFile(hFile, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
+             written == data.size())) &&
+           FlushFileBuffers(hFile);
+}
+
+static bool WriteInPlace(const std::wstring &path, const std::vector<BYTE> &data)
+{
+    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE)
+        return false;
+    const bool ok = WriteToHandle(hFile, data);
+    CloseHandle(hFile);
+    return ok;
+}
+
+// Writes the new contents to a temporary file next to the target and swaps it in, so a failed
+// write never leaves the original truncated. Links and reparse points are written in place, since
+// replacing them would break the link. If the folder does not allow creating files, or the swap is
+// not supported, falls back to writing in place.
+static bool WriteFileSafely(const std::wstring &path, const std::vector<BYTE> &data)
+{
+    bool exists = false;
+    HANDLE existing = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                  OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (existing != INVALID_HANDLE_VALUE)
+    {
+        exists = true;
+        BY_HANDLE_FILE_INFORMATION info{};
+        const bool linked = GetFileInformationByHandle(existing, &info) &&
+                            ((info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || info.nNumberOfLinks > 1);
+        CloseHandle(existing);
+        if (linked)
+            return WriteInPlace(path, data);
+    }
+
+    const std::wstring temporary = path + L".scratchpad-save.tmp";
+    HANDLE hTemp = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hTemp == INVALID_HANDLE_VALUE)
+        return WriteInPlace(path, data);
+    const bool written = WriteToHandle(hTemp, data);
+    CloseHandle(hTemp);
+    if (!written)
+    {
+        DeleteFileW(temporary.c_str());
+        return false;
+    }
+
+    const bool swapped = exists
+                             ? ReplaceFileW(path.c_str(), temporary.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr)
+                             : MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH);
+    if (swapped)
+        return true;
+    DeleteFileW(temporary.c_str());
+    return WriteInPlace(path, data);
+}
+
 bool SaveToPath(const std::wstring &path)
 {
     const auto &lang = GetLangStrings();
     std::wstring text = GetEditorText();
-    std::vector<BYTE> data = EncodeText(text, g_state.encoding, g_state.lineEnding);
-    HANDLE hFile = INVALID_HANDLE_VALUE;
-    if (data.size() <= MAXDWORD)
-        hFile = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    bool saved = false;
-    if (hFile != INVALID_HANDLE_VALUE)
+    if (g_state.encoding == Encoding::ANSI && !FitsAnsiCodePage(text))
     {
-        DWORD written = 0;
-        saved = (data.empty() ||
-                 (WriteFile(hFile, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
-                  written == data.size())) && FlushFileBuffers(hFile);
-        CloseHandle(hFile);
+        const int choice = MessageBoxW(g_hwndMain, lang.msgAnsiDataLoss.c_str(), lang.appName.c_str(),
+                                       MB_YESNOCANCEL | MB_ICONWARNING);
+        if (choice == IDCANCEL)
+            return false;
+        if (choice == IDYES)
+        {
+            g_state.encoding = Encoding::UTF8;
+            UpdateStatus();
+        }
     }
-    if (!saved)
+    std::vector<BYTE> data = EncodeText(text, g_state.encoding, g_state.lineEnding);
+    if (!data.empty() && data.size() > MAXDWORD)
+    {
+        MessageBoxW(g_hwndMain, lang.msgCannotSaveFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
+        return false;
+    }
+    if (!WriteFileSafely(path, data))
     {
         MessageBoxW(g_hwndMain, lang.msgCannotSaveFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
         return false;

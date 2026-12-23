@@ -60,6 +60,17 @@ static DWORD CALLBACK StreamOutCallback(DWORD_PTR dwCookie, LPBYTE pbBuff, LONG 
     return 0;
 }
 
+EditorFormatGuard::EditorFormatGuard()
+    : mask(SendMessageW(g_hwndEditor, EM_GETEVENTMASK, 0, 0))
+{
+    SendMessageW(g_hwndEditor, EM_SETEVENTMASK, 0, mask & ~static_cast<LRESULT>(ENM_CHANGE));
+}
+
+EditorFormatGuard::~EditorFormatGuard()
+{
+    SendMessageW(g_hwndEditor, EM_SETEVENTMASK, 0, mask);
+}
+
 std::wstring GetEditorText()
 {
     std::wstring text;
@@ -99,6 +110,7 @@ void ApplyFont()
     HDC hdc = GetDC(g_hwndMain);
     int height = -MulDiv(size, GetDeviceCaps(hdc, LOGPIXELSY), 72);
     ReleaseDC(g_hwndMain, hdc);
+    EditorFormatGuard guard;
     g_state.hFont = CreateFontW(height, 0, 0, 0, g_state.fontWeight, g_state.fontItalic, g_state.fontUnderline, FALSE,
                                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                 DEFAULT_PITCH | FF_DONTCARE, g_state.fontName.c_str());
@@ -119,23 +131,13 @@ void ApplyZoom()
 
 void ApplyWordWrap()
 {
-    std::wstring text = GetEditorText();
-    DWORD start = 0, end = 0;
-    SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&start), reinterpret_cast<LPARAM>(&end));
-    DestroyWindow(g_hwndEditor);
-    DWORD style = WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_WANTRETURN | ES_NOHIDESEL;
-    if (!g_state.wordWrap)
-        style |= WS_HSCROLL | ES_AUTOHSCROLL;
-    g_hwndEditor = CreateWindowExW(0, MSFTEDIT_CLASS, nullptr, style,
-                                   0, 0, 100, 100, g_hwndMain, reinterpret_cast<HMENU>(IDC_EDITOR), GetModuleHandleW(nullptr), nullptr);
-    g_origEditorProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(g_hwndEditor, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(EditorSubclassProc)));
-    SendMessageW(g_hwndEditor, EM_EXLIMITTEXT, 0, static_cast<LPARAM>(-1));
-    SendMessageW(g_hwndEditor, EM_SETEVENTMASK, 0, ENM_CHANGE | ENM_SELCHANGE);
-    ApplyFont();
-    ApplyTheme();
-    SetEditorText(text);
-    SendMessageW(g_hwndEditor, EM_SETSEL, start, end);
-    ResizeControls();
+    // A null target device with line width 0 wraps at the window edge; width 1 turns wrapping off.
+    // This keeps the control, its text and its undo history.
+    EditorFormatGuard guard;
+    SendMessageW(g_hwndEditor, EM_SETTARGETDEVICE, 0, g_state.wordWrap ? 0 : 1);
+    if (g_state.wordWrap)
+        SendMessageW(g_hwndEditor, WM_HSCROLL, SB_LEFT, 0);
+    SendMessageW(g_hwndEditor, EM_SCROLLCARET, 0, 0);
     SetFocus(g_hwndEditor);
 }
 

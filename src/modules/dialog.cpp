@@ -139,12 +139,12 @@ static INT_PTR CALLBACK TransparencyDlgProc(HWND hDlg, UINT msg, WPARAM wParam, 
             g_state.windowOpacity = static_cast<BYTE>(val * 255 / 100);
             SetWindowLongW(g_hwndMain, GWL_EXSTYLE, GetWindowLongW(g_hwndMain, GWL_EXSTYLE) | WS_EX_LAYERED);
             SetLayeredWindowAttributes(g_hwndMain, 0, g_state.windowOpacity, LWA_ALPHA);
-            EndDialog(hDlg, IDOK);
+            CloseModalDialog(hDlg);
             return TRUE;
         }
         if (LOWORD(wParam) == IDCANCEL)
         {
-            EndDialog(hDlg, IDCANCEL);
+            CloseModalDialog(hDlg);
             return TRUE;
         }
         break;
@@ -163,10 +163,38 @@ static INT_PTR CALLBACK TransparencyDlgProc(HWND hDlg, UINT msg, WPARAM wParam, 
             return TRUE;
         break;
     case WM_CLOSE:
-        EndDialog(hDlg, IDCANCEL);
+        CloseModalDialog(hDlg);
         return TRUE;
     }
     return FALSE;
+}
+
+void CloseModalDialog(HWND hDlg)
+{
+    EnableWindow(g_hwndMain, TRUE);
+    DestroyWindow(hDlg);
+}
+
+void RunModalDialog(HWND hDlg)
+{
+    EnableWindow(g_hwndMain, FALSE);
+    MSG msg{};
+    BOOL got = TRUE;
+    while (IsWindow(hDlg) && (got = GetMessageW(&msg, nullptr, 0, 0)) > 0)
+    {
+        if (!IsDialogMessageW(hDlg, &msg))
+        {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    EnableWindow(g_hwndMain, TRUE);
+    if (IsWindow(hDlg))
+        DestroyWindow(hDlg);
+    if (got == 0)
+        PostQuitMessage(static_cast<int>(msg.wParam));
+    SetForegroundWindow(g_hwndMain);
+    SetFocus(g_hwndEditor);
 }
 
 void DoFind(bool forward)
@@ -282,9 +310,14 @@ INT_PTR CALLBACK FindDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
             newText += text.substr(lastPos);
             if (newText != text)
             {
-                SetEditorText(newText);
-                g_state.modified = true;
-                UpdateTitle();
+                // Replace the whole document as one selection edit so a single Undo restores it.
+                DWORD selStart = 0;
+                SendMessageW(g_hwndEditor, EM_GETSEL, reinterpret_cast<WPARAM>(&selStart), 0);
+                SendMessageW(g_hwndEditor, EM_SETSEL, 0, -1);
+                SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(newText.c_str()));
+                const DWORD caret = (std::min)(selStart, static_cast<DWORD>(newText.size()));
+                SendMessageW(g_hwndEditor, EM_SETSEL, caret, caret);
+                SendMessageW(g_hwndEditor, EM_SCROLLCARET, 0, 0);
             }
             return TRUE;
         }
@@ -451,12 +484,22 @@ INT_PTR CALLBACK GotoDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_CLOSE:
         DestroyWindow(hDlg);
         return TRUE;
+    case WM_DESTROY:
+        if (g_hwndGotoDlg == hDlg)
+            g_hwndGotoDlg = nullptr;
+        SetFocus(g_hwndEditor);
+        break;
     }
     return DefDlgProcW(hDlg, msg, wParam, lParam);
 }
 
 void EditGoto()
 {
+    if (g_hwndGotoDlg)
+    {
+        SetFocus(g_hwndGotoDlg);
+        return;
+    }
     const auto &lang = GetLangStrings();
     HWND hDlg = CreateWindowExW(WS_EX_DLGMODALFRAME, L"#32770", lang.dialogGoTo.c_str(),
                                 WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE, 100, 100, 250, 140,
@@ -483,6 +526,7 @@ void EditGoto()
 
         SetWindowLongPtrW(hDlg, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(GotoDlgProc));
         ApplyDialogDarkMode(hDlg);
+        g_hwndGotoDlg = hDlg;
         SetFocus(hEdit);
     }
 }
@@ -547,24 +591,7 @@ void ViewTransparency()
         g_transparencyEdit = hEdit;
         SetWindowLongPtrW(hDlg, DWLP_DLGPROC, reinterpret_cast<LONG_PTR>(TransparencyDlgProc));
         TransparencyDlgProc(hDlg, WM_INITDIALOG, 0, 0);
-        MSG msg;
-        while (GetMessageW(&msg, nullptr, 0, 0))
-        {
-            if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
-            {
-                SendMessageW(hDlg, WM_COMMAND, IDCANCEL, 0);
-                break;
-            }
-            if (!IsDialogMessageW(hDlg, &msg))
-            {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-            if (!IsWindow(hDlg))
-                break;
-        }
-        if (IsWindow(hDlg))
-            DestroyWindow(hDlg);
+        RunModalDialog(hDlg);
         g_transparencyEdit = nullptr;
     }
 }

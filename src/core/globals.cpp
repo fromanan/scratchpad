@@ -19,6 +19,7 @@ HWND g_hwndMain = nullptr;
 HWND g_hwndEditor = nullptr;
 HWND g_hwndStatus = nullptr;
 HWND g_hwndFindDlg = nullptr;
+HWND g_hwndGotoDlg = nullptr;
 HACCEL g_hAccel = nullptr;
 AppState g_state;
 WNDPROC g_origEditorProc = nullptr;

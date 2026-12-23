@@ -24,6 +24,7 @@ extern HWND g_hwndMain;
 extern HWND g_hwndEditor;
 extern HWND g_hwndStatus;
 extern HWND g_hwndFindDlg;
+extern HWND g_hwndGotoDlg;
 extern HACCEL g_hAccel;
 extern AppState g_state;
 extern WNDPROC g_origEditorProc;
