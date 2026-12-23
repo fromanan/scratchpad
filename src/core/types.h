@@ -19,7 +19,7 @@
 #include <string>
 #include <deque>
 
-#define APP_NAME L"Notepad"
+#define APP_NAME L"Scratchpad"
 #define ZOOM_MIN 25
 #define ZOOM_MAX 500
 #define ZOOM_DEFAULT 100

@@ -25,7 +25,7 @@ Use this when any release binary is flagged by Microsoft Defender or SmartScreen
    - https://www.microsoft.com/en-us/wdsi/filesubmission
 2. Choose software developer submission type.
 3. Include these details:
-   - Product: Legacy Notepad
+   - Product: Scratchpad
    - Version/tag
    - Architecture (x86/x64/ARM64)
    - SHA-256

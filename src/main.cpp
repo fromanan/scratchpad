@@ -9,7 +9,7 @@
   ███         ▀██████▀    ███    ███ █████▄▄██  ▀██████▀   ▀██████▀   ▄████▀
                           ███    ███ ▀
 
-  Main entry point and window procedure for Legacy Notepad text editor application.
+  Main entry point and window procedure for the Scratchpad text editor application.
   Coordinates all modules and handles Windows message loop and command dispatching.
 */
 
@@ -612,7 +612,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow)
 {
-    // Scratchpad.exe --exit: close the running windows, keeping their unsaved changes; show nothing.
+    // legacy-notepad.exe --exit: close the running windows, keeping their unsaved changes; show nothing.
     if (lpCmdLine && wcscmp(lpCmdLine, L"--exit") == 0)
         return RequestExit();
 

@@ -29,7 +29,7 @@ bool QueryEndSession(HWND hwnd);
 void EndSession(HWND hwnd, bool ending);
 bool SessionEnding();
 
-// Scratchpad.exe --exit: asks every running Scratchpad window to back up its unsaved changes and
+// legacy-notepad.exe --exit: asks every running Scratchpad window to back up its unsaved changes and
 // close, and waits for them. Returns 0 when all closed, 1 when any declined or did not finish.
 int RequestExit();
 // The registered message RequestExit sends; WndProc answers it with AcceptExitRequest.

@@ -28,7 +28,9 @@
 #include <algorithm>
 #include <string>
 
-#define SETTINGS_KEY L"Software\\LegacyNotepad"
+#define SETTINGS_KEY L"Software\\Scratchpad"
+// Where settings lived before the app was renamed Scratchpad. Copied once, then left alone.
+#define LEGACY_SETTINGS_KEY L"Software\\LegacyNotepad"
 #define FONT_NAME_VALUE L"FontName"
 #define FONT_SIZE_VALUE L"FontSize"
 #define FONT_WEIGHT_VALUE L"FontWeight"
@@ -129,8 +131,33 @@ static std::wstring RecentFileValueName(size_t index)
     return RECENT_FILE_VALUE_PREFIX + std::to_wstring(index);
 }
 
+// Copies the settings saved under the old name into the new key, once. Only the process that
+// creates the new key copies, so windows starting together can't copy over each other's changes.
+// The old key is kept, so an older build still finds its settings.
+static void MigrateLegacySettings()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+
+    HKEY legacy = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, LEGACY_SETTINGS_KEY, 0, KEY_READ, &legacy) != ERROR_SUCCESS)
+        return;
+    HKEY current = nullptr;
+    DWORD disposition = 0;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &current, &disposition) == ERROR_SUCCESS)
+    {
+        if (disposition == REG_CREATED_NEW_KEY)
+            RegCopyTreeW(legacy, nullptr, current);
+        RegCloseKey(current);
+    }
+    RegCloseKey(legacy);
+}
+
 void LoadSettings(unsigned groups)
 {
+    MigrateLegacySettings();
     HKEY hKey;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
         return;
@@ -345,6 +372,7 @@ static bool s_savedMaximized = false;
 
 void LoadWindowSettings()
 {
+    MigrateLegacySettings();
     UINT savedDpi = 0;
     HKEY hKey;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, 0, KEY_READ, &hKey) == ERROR_SUCCESS)

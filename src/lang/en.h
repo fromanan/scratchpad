@@ -7,7 +7,7 @@ inline LangStrings g_langEN = []
 {
     using namespace std::string_literals;
     LangStrings s;
-    s.appName = L"Notepad";
+    s.appName = L"Scratchpad";
     s.untitled = L"Untitled";
     // %1 is the document name (with * in front when modified), %2 the app name.
     s.titleFormat = L"%1 - %2";
@@ -99,7 +99,7 @@ inline LangStrings g_langEN = []
     s.msgCannotSaveFile = L"Cannot save file.";
     s.msgAnsiDataLoss = L"This document contains characters that cannot be saved in ANSI. They will be replaced with \"?\".\n\nSave as UTF-8 instead?";
     s.msgError = L"Error";
-    s.msgAbout = L"Legacy Notepad v1.2.0\n\nA fast, lightweight text editor.\n\nBuilt with C++ and Win32 API.\n"; //\nModify by 0x2o.net",
+    s.msgAbout = L"Scratchpad v1.2.0\n\nA fast, lightweight text editor.\n\nBuilt with C++ and Win32 API.\n"; //\nModify by 0x2o.net",
 
     s.msgCannotPrint = L"The document could not be printed.";
     s.msgCannotLoadIcon = L"Failed to load icon file.";
