@@ -28,7 +28,7 @@
 #include <shellapi.h>
 #include <vector>
 
-static HICON LoadCustomIcon(const wchar_t *path)
+HICON LoadCustomIcon(const wchar_t *path)
 {
     HICON icon = static_cast<HICON>(LoadImageW(nullptr, path, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE));
     if (icon)
@@ -217,6 +217,7 @@ void FormatWordWrap()
     g_state.wordWrap = !g_state.wordWrap;
     CheckMenuItem(GetMenu(g_hwndMain), IDM_FORMAT_WORDWRAP, g_state.wordWrap ? MF_CHECKED : MF_UNCHECKED);
     ApplyWordWrap();
+    SaveSettings(SettingWordWrap);
 }
 
 void ViewZoomIn()
@@ -229,6 +230,7 @@ void ViewZoomIn()
             g_state.zoomLevel = l;
             ApplyZoom();
             UpdateStatus();
+            SaveSettings(SettingZoom);
             return;
         }
     }
@@ -244,6 +246,7 @@ void ViewZoomOut()
             g_state.zoomLevel = levels[i];
             ApplyZoom();
             UpdateStatus();
+            SaveSettings(SettingZoom);
             return;
         }
     }
@@ -254,6 +257,7 @@ void ViewZoomDefault()
     g_state.zoomLevel = ZOOM_DEFAULT;
     ApplyZoom();
     UpdateStatus();
+    SaveSettings(SettingZoom);
 }
 
 void ViewStatusBar()
@@ -262,6 +266,7 @@ void ViewStatusBar()
     CheckMenuItem(GetMenu(g_hwndMain), IDM_VIEW_STATUSBAR, g_state.showStatusBar ? MF_CHECKED : MF_UNCHECKED);
     ResizeControls();
     UpdateStatus();
+    SaveSettings(SettingStatusBar);
 }
 
 void ViewChangeIcon()
@@ -286,6 +291,7 @@ void ViewChangeIcon()
             g_state.customIconPath = path;
             SendMessageW(g_hwndMain, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hNewIcon));
             SendMessageW(g_hwndMain, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hNewIcon));
+            SaveSettings(SettingCustomIcon);
         }
         else
             MessageBoxW(g_hwndMain, L"Failed to load icon file.", lang.appName.c_str(), MB_ICONERROR);
@@ -303,6 +309,7 @@ void ViewResetIcon()
     HICON hDefaultIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_NOTEPAD));
     SendMessageW(g_hwndMain, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hDefaultIcon));
     SendMessageW(g_hwndMain, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hDefaultIcon));
+    SaveSettings(SettingCustomIcon);
 }
 
 void HelpCheckUpdates()
@@ -315,5 +322,5 @@ void ViewAlwaysOnTop()
     g_state.alwaysOnTop = !g_state.alwaysOnTop;
     CheckMenuItem(GetMenu(g_hwndMain), IDM_VIEW_ALWAYSONTOP, g_state.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED);
     SetWindowPos(g_hwndMain, g_state.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-    SaveFontSettings();
+    SaveSettings(SettingAlwaysOnTop);
 }

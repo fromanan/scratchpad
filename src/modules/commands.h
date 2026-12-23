@@ -18,6 +18,7 @@
 
 extern PAGESETUPDLGW g_pageSetup;
 
+HICON LoadCustomIcon(const wchar_t *path);
 bool ConfirmDiscard();
 void FileNew();
 void FileOpen();

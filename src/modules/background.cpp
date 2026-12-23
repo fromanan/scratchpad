@@ -18,6 +18,7 @@
 #include "theme.h"
 #include "resource.h"
 #include "lang/lang.h"
+#include "settings.h"
 #include <commdlg.h>
 #include <uxtheme.h>
 #include <algorithm>
@@ -285,6 +286,7 @@ void SetBackgroundPosition(BgPosition pos)
         break;
     }
     CheckMenuItem(hPosMenu, idx, MF_BYPOSITION | MF_CHECKED);
+    SaveSettings(SettingBackgroundPosition);
     if (g_bgBitmap)
     {
         DeleteObject(g_bgBitmap);
@@ -304,7 +306,10 @@ void ViewSelectBackground()
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
     if (GetOpenFileNameW(&ofn))
+    {
         LoadBackgroundImage(path);
+        SaveSettings(SettingBackgroundImage);
+    }
 }
 
 void ViewClearBackground()
@@ -322,6 +327,7 @@ void ViewClearBackground()
     g_state.background.enabled = false;
     g_state.background.imagePath.clear();
     InvalidateRect(g_hwndEditor, nullptr, TRUE);
+    SaveSettings(SettingBackgroundImage);
 }
 
 static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -370,6 +376,7 @@ static INT_PTR CALLBACK OpacityDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARA
             val = (val < 0) ? 0 : (val > 100) ? 100
                                               : val;
             g_state.background.opacity = static_cast<BYTE>(val * 255 / 100);
+            SaveSettings(SettingBackgroundOpacity);
             EndDialog(hDlg, IDOK);
             return TRUE;
         }
