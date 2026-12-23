@@ -207,13 +207,20 @@ void EditSelectAll() { SendMessageW(g_hwndEditor, EM_SETSEL, 0, -1); }
 
 void EditTimeDate()
 {
+    // Like Windows Notepad: the user's short time (without seconds), a space, the user's short date.
     SYSTEMTIME st;
     GetLocalTime(&st);
-    wchar_t buf[64];
-    wsprintfW(buf, L"%02d:%02d %s %02d/%02d/%04d",
-              st.wHour % 12 == 0 ? 12 : st.wHour % 12, st.wMinute,
-              st.wHour >= 12 ? L"PM" : L"AM", st.wMonth, st.wDay, st.wYear);
-    SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(buf));
+    wchar_t time[128] = {0};
+    wchar_t date[128] = {0};
+    if (!GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &st, nullptr, time, ARRAYSIZE(time)))
+        time[0] = L'\0';
+    if (!GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &st, nullptr, date, ARRAYSIZE(date), nullptr))
+        date[0] = L'\0';
+    std::wstring text = time;
+    if (time[0] && date[0])
+        text += L' ';
+    text += date;
+    SendMessageW(g_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.c_str()));
 }
 
 void FormatWordWrap()
