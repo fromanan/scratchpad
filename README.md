@@ -67,6 +67,29 @@ cmake -B build -S .
 cmake --build build --config Release
 ```
 
+### Build options
+
+| Option                        | Default | Effect                                                                    |
+| ----------------------------- | ------- | ------------------------------------------------------------------------- |
+| `-DLEGACY_NOTEPAD_WERROR=ON`  | `OFF`   | Treat compiler warnings as errors with GCC/Clang (MSVC always uses `/WX`). |
+
+For example, with Ninja and MinGW:
+
+```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLEGACY_NOTEPAD_WERROR=ON
+cmake --build build
+```
+
+### Running the unit tests
+
+The unit tests are registered with CTest under the `unit` label. After building, run:
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure -L unit
+```
+
+`-C Release` selects the configuration for multi-config generators such as Visual Studio. Single-config generators (Ninja, Makefiles) ignore it.
+
 ## Architecture
 
 - **Entry**: `src/main.cpp` - window class, message loop, wiring modules.
@@ -106,6 +129,10 @@ CMakeLists.txt
 Scratchpad writes verified recovery snapshots to `%LOCALAPPDATA%\Scratchpad\Recovery` on a background worker. While you type, it takes a new snapshot about once a second when the worker is free. Closing a window or signing out flushes the latest edits. After a crash, any edits since the last completed snapshot can be lost.
 
 Opening Scratchpad without a file restores unsaved drafts in separate windows. Scratchpad also registers for Windows application restart. To recover a discarded draft, choose **File → Recover Draft**. Recovered documents preserve the source filename, encoding, and line endings. The first Save opens Save As. A successful Save removes that document’s recovery snapshot. Discarded drafts stay available in the recovery folder.
+
+## Closing and unsaved changes
+
+Closing a window with unsaved changes does not ask you to save. The edits are kept as a recovery draft and come back the next time you launch the app. You are only warned if the draft could not be written.
 
 ## License
 
