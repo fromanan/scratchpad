@@ -14,6 +14,7 @@
 #include "commands.h"
 #include "core/globals.h"
 #include "editor.h"
+#include "lang/lang.h"
 #include "resource.h"
 #include "ui.h"
 
@@ -79,6 +80,13 @@ bool sessionEnding = false;
 bool blockingShutdown = false;
 WINDOWPLACEMENT savedPlacement{};
 std::wstring registeredRestart;
+// Marks a shown Scratchpad window, so --exit finds it among windows of the same class.
+constexpr wchar_t WindowProperty[] = L"Scratchpad.Window";
+// AcceptExitRequest's reply when the window has backed up and is closing.
+constexpr LRESULT ExitAccepted = 0x5C7A;
+// How long --exit waits for each window to answer, and for all of them to finish closing.
+constexpr DWORD ExitReplyTimeout = 10000;
+constexpr ULONGLONG ExitWaitTimeout = 30000;
 
 std::wstring RecoveryPath(const std::wstring &id, const wchar_t *suffix)
 {
@@ -550,7 +558,7 @@ bool Restore(const std::wstring &id, bool cleared, bool replace)
     if (!claim)
     {
         if (replace)
-            MessageBoxW(g_hwndMain, L"The selected draft is in use.", L"Scratchpad", MB_ICONINFORMATION);
+            MessageBoxW(g_hwndMain, L"The selected draft is in use.", GetLangStrings().appName.c_str(), MB_ICONINFORMATION);
         return false;
     }
     Snapshot snapshot{};
@@ -558,7 +566,7 @@ bool Restore(const std::wstring &id, bool cleared, bool replace)
     {
         Release(claim);
         if (replace)
-            MessageBoxW(g_hwndMain, L"The selected draft could not be read. Its file was kept.", L"Scratchpad",
+            MessageBoxW(g_hwndMain, L"The selected draft could not be read. Its file was kept.", GetLangStrings().appName.c_str(),
                         MB_ICONERROR);
         return false;
     }
@@ -572,7 +580,7 @@ bool Restore(const std::wstring &id, bool cleared, bool replace)
     {
         needsWrite = g_state.modified;
         Release(claim);
-        MessageBoxW(g_hwndMain, L"The selected draft could not be reopened.", L"Scratchpad", MB_ICONERROR);
+        MessageBoxW(g_hwndMain, L"The selected draft could not be reopened.", GetLangStrings().appName.c_str(), MB_ICONERROR);
         return false;
     }
     activeId = id;
@@ -766,6 +774,7 @@ LaunchPlan StartRecovery(const std::wstring &argument)
 
 void ShowLaunchWindow(HWND hwnd, const LaunchPlan &plan, int nCmdShow)
 {
+    SetPropW(hwnd, WindowProperty, reinterpret_cast<HANDLE>(1));
     if (!plan.placed)
         ShowWindow(hwnd, plan.background ? SW_SHOWNOACTIVATE : nCmdShow);
     else
@@ -796,7 +805,7 @@ void ShowLaunchWindow(HWND hwnd, const LaunchPlan &plan, int nCmdShow)
     UpdateWindow(hwnd);
     UpdateSession();
     if (!plan.warning.empty())
-        MessageBoxW(hwnd, plan.warning.c_str(), L"Scratchpad", MB_ICONWARNING);
+        MessageBoxW(hwnd, plan.warning.c_str(), GetLangStrings().appName.c_str(), MB_ICONWARNING);
 }
 
 void RecoveryChanged()
@@ -830,7 +839,7 @@ bool DiscardRecovery()
         return true;
     if (!SetAside())
     {
-        MessageBoxW(g_hwndMain, L"The draft could not be moved to recovery.", L"Scratchpad", MB_ICONERROR);
+        MessageBoxW(g_hwndMain, L"The draft could not be moved to recovery.", GetLangStrings().appName.c_str(), MB_ICONERROR);
         return false;
     }
     return true;
@@ -852,7 +861,7 @@ void RetireRecovery()
     if (!removed)
     {
         MessageBoxW(g_hwndMain, L"The document was saved, but its recovery snapshot could not be removed.",
-                    L"Scratchpad", MB_ICONWARNING);
+                    GetLangStrings().appName.c_str(), MB_ICONWARNING);
     }
 }
 
@@ -861,7 +870,7 @@ void ShowRecovery()
     auto entries = ListEntries(true);
     if (entries.empty())
     {
-        MessageBoxW(g_hwndMain, L"No drafts are available to recover.", L"Scratchpad", MB_ICONINFORMATION);
+        MessageBoxW(g_hwndMain, L"No drafts are available to recover.", GetLangStrings().appName.c_str(), MB_ICONINFORMATION);
         return;
     }
     const INT_PTR selection = DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_RECOVERY),
@@ -896,4 +905,82 @@ void EndSession(HWND hwnd, bool ending)
 bool SessionEnding()
 {
     return sessionEnding;
+}
+
+namespace
+{
+BOOL CALLBACK CollectWindow(HWND hwnd, LPARAM data)
+{
+    wchar_t name[32]{};
+    if (GetClassNameW(hwnd, name, ARRAYSIZE(name)) && wcscmp(name, L"NotepadClass") == 0 &&
+        GetPropW(hwnd, WindowProperty))
+        reinterpret_cast<std::vector<HWND> *>(data)->push_back(hwnd);
+    return TRUE;
+}
+}
+
+UINT ExitRequestMessage()
+{
+    static const UINT message = RegisterWindowMessageW(L"Scratchpad.ExitRequest");
+    return message;
+}
+
+LRESULT AcceptExitRequest(HWND hwnd)
+{
+    // A dialog or a save prompt is open: the user is in the middle of something, so decline.
+    if (!IsWindowEnabled(hwnd) || g_state.closing)
+        return 0;
+    // Exiting on request keeps the draft, as signing out does, so it reopens without a prompt.
+    const bool wasEnding = sessionEnding;
+    sessionEnding = true;
+    if (!Preserve() && g_state.modified)
+    {
+        sessionEnding = wasEnding;
+        return 0;
+    }
+    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    return ExitAccepted;
+}
+
+void ForgetWindow(HWND hwnd)
+{
+    RemovePropW(hwnd, WindowProperty);
+}
+
+int RequestExit()
+{
+    std::vector<HWND> windows;
+    EnumWindows(CollectWindow, reinterpret_cast<LPARAM>(&windows));
+    std::vector<HANDLE> closing;
+    bool declined = false;
+    for (HWND window : windows)
+    {
+        DWORD id = 0;
+        GetWindowThreadProcessId(window, &id);
+        if (!id || id == GetCurrentProcessId())
+            continue;
+        HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, id);
+        DWORD_PTR reply = 0;
+        if (SendMessageTimeoutW(window, ExitRequestMessage(), 0, 0, SMTO_ABORTIFHUNG, ExitReplyTimeout, &reply) &&
+            reply == static_cast<DWORD_PTR>(ExitAccepted))
+        {
+            if (process)
+                closing.push_back(process);
+        }
+        else
+        {
+            declined = true;
+            if (process)
+                CloseHandle(process);
+        }
+    }
+    const ULONGLONG deadline = GetTickCount64() + ExitWaitTimeout;
+    for (HANDLE process : closing)
+    {
+        const ULONGLONG now = GetTickCount64();
+        if (WaitForSingleObject(process, now < deadline ? static_cast<DWORD>(deadline - now) : 0) != WAIT_OBJECT_0)
+            declined = true;
+        CloseHandle(process);
+    }
+    return declined ? 1 : 0;
 }

@@ -15,6 +15,7 @@
 
 #include "file.h"
 #include "core/encoding.h"
+#include "core/safe_write.h"
 #include "recovery.h"
 #include "core/globals.h"
 #include "lang/lang.h"
@@ -102,67 +103,6 @@ void LoadFile(const std::wstring &path)
     AddRecentFile(g_state.filePath);
 }
 
-static bool WriteToHandle(HANDLE hFile, const std::vector<BYTE> &data)
-{
-    DWORD written = 0;
-    return (data.empty() ||
-            (WriteFile(hFile, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
-             written == data.size())) &&
-           FlushFileBuffers(hFile);
-}
-
-static bool WriteInPlace(const std::wstring &path, const std::vector<BYTE> &data)
-{
-    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hFile == INVALID_HANDLE_VALUE)
-        return false;
-    const bool ok = WriteToHandle(hFile, data);
-    CloseHandle(hFile);
-    return ok;
-}
-
-// Writes the new contents to a temporary file next to the target and swaps it in, so a failed
-// write never leaves the original truncated. Links and reparse points are written in place, since
-// replacing them would break the link. If the folder does not allow creating files, or the swap is
-// not supported, falls back to writing in place.
-static bool WriteFileSafely(const std::wstring &path, const std::vector<BYTE> &data)
-{
-    bool exists = false;
-    HANDLE existing = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
-                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                                  OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (existing != INVALID_HANDLE_VALUE)
-    {
-        exists = true;
-        BY_HANDLE_FILE_INFORMATION info{};
-        const bool linked = GetFileInformationByHandle(existing, &info) &&
-                            ((info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || info.nNumberOfLinks > 1);
-        CloseHandle(existing);
-        if (linked)
-            return WriteInPlace(path, data);
-    }
-
-    const std::wstring temporary = path + L".scratchpad-save.tmp";
-    HANDLE hTemp = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hTemp == INVALID_HANDLE_VALUE)
-        return WriteInPlace(path, data);
-    const bool written = WriteToHandle(hTemp, data);
-    CloseHandle(hTemp);
-    if (!written)
-    {
-        DeleteFileW(temporary.c_str());
-        return false;
-    }
-
-    const bool swapped = exists
-                             ? ReplaceFileW(path.c_str(), temporary.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr)
-                             : MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH);
-    if (swapped)
-        return true;
-    DeleteFileW(temporary.c_str());
-    return WriteInPlace(path, data);
-}
-
 bool SaveToPath(const std::wstring &path)
 {
     const auto &lang = GetLangStrings();
@@ -185,9 +125,14 @@ bool SaveToPath(const std::wstring &path)
         MessageBoxW(g_hwndMain, lang.msgCannotSaveFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
         return false;
     }
-    if (!WriteFileSafely(path, data))
+    const SafeWriteResult written = WriteFileSafely(path, data);
+    if (!written.saved)
     {
-        MessageBoxW(g_hwndMain, lang.msgCannotSaveFile.c_str(), lang.msgError.c_str(), MB_ICONERROR);
+        std::wstring message = lang.msgCannotSaveFile;
+        if (!written.keptPrevious.empty())
+            message += L"\n\nThe file's previous contents could not be put back. They were kept in:\n" +
+                       written.keptPrevious;
+        MessageBoxW(g_hwndMain, message.c_str(), lang.msgError.c_str(), MB_ICONERROR);
         return false;
     }
     g_state.filePath = path;

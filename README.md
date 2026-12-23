@@ -115,6 +115,7 @@ CMakeLists.txt
 | `src/main.cpp`                     | Win32 entry point, WndProc, module wiring       |
 | `src/core/types.h`                 | Enums, structs, app constants                   |
 | `src/core/globals.*`               | Shared handles/state definitions                |
+| `src/core/safe_write.*`            | Saving without damaging the previous file       |
 | `src/modules/editor.*`             | RichEdit setup, word wrap, zoom                 |
 | `src/modules/file.*`               | Load/save, encoding + line endings, recent list |
 | `src/modules/ui.*`                 | Title/status updates, layout sizing             |
@@ -122,6 +123,7 @@ CMakeLists.txt
 | `src/modules/background.*`         | GDI+ background image/opacity/position          |
 | `src/modules/dialog.*`             | Find/replace/goto, font, transparency dialogs   |
 | `src/modules/commands.*`           | Menu command handlers                           |
+| `src/modules/recovery.*`           | Drafts, restart recovery, `--exit`              |
 | `src/notepad.rc`, `src/resource.h` | Menus, accelerators, icons                      |
 
 ## Draft recovery
@@ -134,13 +136,15 @@ Scratchpad writes verified recovery snapshots of unsaved changes to `%LOCALAPPDA
 
 **Startup.** Opening Scratchpad without a file restores drafts that no window holds, such as those left by a crash or power loss: this window takes the newest, each other one opens in its own window, where its window last was. Opening a file also reopens those drafts in their own windows. Startup deletes expired closed drafts and files left behind by interrupted writes; a draft that would reopen is never deleted, however old. A draft that cannot be read is reported and kept.
 
+**Exiting on request.** `Scratchpad.exe --exit` asks every running Scratchpad window to back up its unsaved changes and close, without prompts, as signing out does; their drafts reopen the next time you start Scratchpad. A window with a dialog or a save prompt open declines, as does one whose changes cannot be backed up. The command shows nothing; it waits up to 30 seconds and exits with 0 when every window closed, or 1 when any declined or did not finish. Installers and deploy scripts can use it before replacing the executable.
+
 Recovered documents preserve the source filename, encoding, and line endings. The first Save opens Save As. A successful Save removes that document's recovery snapshot.
 
 Each draft is `{id}.draft` (or `{id}.cleared` once set aside), with its window placement in `{id}.window`. Command lines Windows uses to restart a window: `--recover={id}` reopens one draft, `--window=left,top,right,bottom,show,flags ["path"]` reopens a window without a draft, and `--restore-session` (registered by earlier builds) reopens drafts no window holds and exits if there are none.
 
-## Closing and unsaved changes
+## Saving
 
-Closing a window with unsaved changes does not ask you to save. The edits are kept as a recovery draft and come back the next time you launch the app. You are only warned if the draft could not be written.
+Saving never damages the file that was there before. Scratchpad writes the new contents to a temporary file beside it, reads it back to check it, and swaps it in with Windows' replace operation, which keeps the file's attributes, creation time and permissions. The previous file is held as a backup until the saved file is read back and checked, and is put back if the check fails. Hard links and symbolic links are written in place so they stay links, as is a file in a folder that does not allow new files; the previous contents are first copied to a backup beside the file (else under `%LOCALAPPDATA%\Scratchpad\Backups`), and a failed write is undone from it. If no backup can be made, nothing is written. A read-only or locked file is left as it was. If a failed save cannot put the previous contents back, the error names the file that holds them.
 
 ## License
 

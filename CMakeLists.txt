@@ -29,6 +29,7 @@ add_executable(legacy-notepad WIN32
     src/main.cpp
     src/core/globals.cpp
     src/core/encoding.cpp
+    src/core/safe_write.cpp
     src/lang/lang.cpp
     src/modules/theme.cpp
     src/modules/editor.cpp
@@ -96,6 +97,21 @@ else()
 endif()
 add_test(NAME encoding COMMAND encoding-tests)
 set_tests_properties(encoding PROPERTIES LABELS unit)
+
+add_executable(safe-write-tests
+    tests/safe_write_tests.cpp
+    src/core/safe_write.cpp
+)
+target_include_directories(safe-write-tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(safe-write-tests PRIVATE UNICODE _UNICODE)
+target_link_libraries(safe-write-tests PRIVATE shell32 ole32)
+if(MSVC)
+    target_link_options(safe-write-tests PRIVATE /SUBSYSTEM:CONSOLE /ENTRY:mainCRTStartup)
+else()
+    target_link_options(safe-write-tests PRIVATE -mconsole)
+endif()
+add_test(NAME safe-write COMMAND safe-write-tests)
+set_tests_properties(safe-write PROPERTIES LABELS unit)
 
 # Installation
 install(TARGETS legacy-notepad DESTINATION .)

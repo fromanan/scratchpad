@@ -62,6 +62,8 @@ static void OpenFileInNewWindow(const std::wstring &path)
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+    if (msg == ExitRequestMessage())
+        return AcceptExitRequest(hwnd);
     switch (msg)
     {
     case WM_CREATE:
@@ -556,6 +558,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         return 0;
     case WM_DESTROY:
         KillTimer(hwnd, RecoveryTimer);
+        ForgetWindow(hwnd);
         {
             WINDOWPLACEMENT wp = {};
             wp.length = sizeof(WINDOWPLACEMENT);
@@ -609,6 +612,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow)
 {
+    // Scratchpad.exe --exit: close the running windows, keeping their unsaved changes; show nothing.
+    if (lpCmdLine && wcscmp(lpCmdLine, L"--exit") == 0)
+        return RequestExit();
+
     typedef BOOL(WINAPI * fnSetProcessDpiAwarenessContext)(DPI_AWARENESS_CONTEXT);
     HMODULE hUser32 = GetModuleHandleW(L"user32.dll");
     if (hUser32)
@@ -673,7 +680,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int nCmdSh
         Gdiplus::GdiplusShutdown(g_gdiplusToken);
         return 0;
     }
-    ShowLaunchWindow(g_hwndMain, launch, nCmdShow);
+    ShowLaunchWindow(g_hwndMain, launch, NewWindowShowCommand(nCmdShow));
     if (!launch.path.empty())
         LoadFile(launch.path);
 
